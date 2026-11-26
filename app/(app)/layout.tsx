@@ -1,0 +1,219 @@
+"use client";
+
+import React, { useState } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { signOut, useSession } from "next-auth/react";
+import {
+  LayoutDashboard,
+  Database,
+  Search,
+  MapPin,
+  PackagePlus,
+  ArrowRightLeft,
+  ClipboardList,
+  Users,
+  Upload,
+  Menu,
+  X,
+  LogOut,
+  ChevronDown,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
+
+const mainMenu = [
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/stok", label: "Data Stok", icon: Database },
+  { href: "/cari", label: "Cari SKU", icon: Search },
+  { href: "/layout-gudang", label: "Layout", icon: MapPin },
+  { href: "/input", label: "Input", icon: PackagePlus },
+  { href: "/pindah", label: "Pindah", icon: ArrowRightLeft },
+  { href: "/log", label: "Log", icon: ClipboardList },
+];
+
+const adminMenu = [
+  { href: "/admin/users", label: "Kelola User", icon: Users },
+  { href: "/admin/import", label: "Import/Export", icon: Upload },
+];
+
+function SidebarContent({
+  onNavigate,
+  isAdmin,
+}: {
+  onNavigate?: () => void;
+  isAdmin: boolean;
+}) {
+  const pathname = usePathname();
+
+  return (
+    <nav className="flex flex-col h-full">
+      {/* Logo */}
+      <div className="p-5 border-b border-line flex flex-col items-start gap-2">
+        <img
+          src="/toko-mama-logo.png"
+          alt="Toko Mama"
+          className="h-9 w-auto object-contain"
+        />
+        <div>
+          <h1 className="text-sm font-extrabold text-brand-700 leading-tight tracking-wide">
+            DC ARGO PANTES
+          </h1>
+        </div>
+      </div>
+
+      {/* Menu utama */}
+      <div className="flex-1 overflow-y-auto py-4 px-3 space-y-1">
+        {mainMenu.map((item) => {
+          const isActive = pathname === item.href;
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              onClick={onNavigate}
+              className={cn(
+                "flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors",
+                isActive
+                  ? "bg-brand-100 text-brand-700 border-l-4 border-brand-700"
+                  : "text-ink-muted hover:bg-brand-50 hover:text-ink"
+              )}
+            >
+              <item.icon className="h-5 w-5 shrink-0" />
+              {item.label}
+            </Link>
+          );
+        })}
+
+        {/* Separator Admin */}
+        {isAdmin && (
+          <>
+            <div className="pt-4 pb-2 px-3">
+              <p className="text-xs font-semibold text-ink-muted uppercase tracking-wider">
+                Admin
+              </p>
+            </div>
+
+            {adminMenu.map((item) => {
+              const isActive = pathname.startsWith(item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={onNavigate}
+                  className={cn(
+                    "flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors",
+                    isActive
+                      ? "bg-brand-100 text-brand-700 border-l-4 border-brand-700"
+                      : "text-ink-muted hover:bg-brand-50 hover:text-ink"
+                  )}
+                >
+                  <item.icon className="h-5 w-5 shrink-0" />
+                  {item.label}
+                </Link>
+              );
+            })}
+          </>
+        )}
+      </div>
+
+      {/* Footer */}
+      <div className="p-4 border-t border-line">
+        <button
+          type="button"
+          onClick={() => signOut({ callbackUrl: "/login" })}
+          className="flex items-center gap-2 text-sm text-ink-muted hover:text-red-600 transition-colors w-full px-3 py-2"
+        >
+          <LogOut className="h-4 w-4" />
+          Keluar
+        </button>
+      </div>
+    </nav>
+  );
+}
+
+export default function AppLayout({ children }: { children: React.ReactNode }) {
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [quickSearch, setQuickSearch] = useState("");
+  const router = useRouter();
+  const { data: session } = useSession();
+
+  const displayName = session?.user?.nama || session?.user?.username || "User";
+  const isAdmin = session?.user?.role === "admin";
+  const initial = displayName.charAt(0).toUpperCase();
+
+  const handleQuickSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = quickSearch.trim();
+    if (!q) return;
+    router.push(`/cari?q=${encodeURIComponent(q)}`);
+  };
+
+  return (
+    <div className="min-h-screen flex">
+      {/* Sidebar Desktop */}
+      <aside className="hidden lg:flex lg:w-64 lg:flex-col bg-white border-r border-line fixed inset-y-0 left-0 z-30">
+        <SidebarContent isAdmin={isAdmin} />
+      </aside>
+
+      {/* Sidebar Mobile Overlay */}
+      {sidebarOpen && (
+        <div className="fixed inset-0 z-40 lg:hidden">
+          <div
+            className="fixed inset-0 bg-black/30"
+            onClick={() => setSidebarOpen(false)}
+          />
+          <aside className="fixed inset-y-0 left-0 w-64 bg-white z-50 shadow-xl">
+            <SidebarContent isAdmin={isAdmin} onNavigate={() => setSidebarOpen(false)} />
+          </aside>
+        </div>
+      )}
+
+      {/* Main Content */}
+      <div className="flex-1 lg:ml-64 flex flex-col min-h-screen">
+        {/* Header */}
+        <header className="sticky top-0 z-20 bg-white border-b border-line px-4 lg:px-6 h-16 flex items-center gap-4">
+          {/* Hamburger */}
+          <button
+            onClick={() => setSidebarOpen(true)}
+            className="lg:hidden p-2 rounded-xl hover:bg-brand-50 text-ink-muted"
+          >
+            <Menu className="h-5 w-5" />
+          </button>
+
+          {/* Search bar */}
+          <form onSubmit={handleQuickSearch} className="flex-1 max-w-md">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted" />
+              <input
+                type="text"
+                value={quickSearch}
+                onChange={(e) => setQuickSearch(e.target.value)}
+                placeholder="Cari cepat SKU / Barcode..."
+                className="input-field pl-10 py-2 text-sm"
+              />
+            </div>
+          </form>
+
+          {/* User info */}
+          <div className="flex items-center gap-2 ml-auto">
+            <div className="h-8 w-8 rounded-full bg-brand-100 flex items-center justify-center">
+              <span className="text-sm font-bold text-brand-700">{initial}</span>
+            </div>
+            <div className="hidden sm:block text-right">
+              <p className="text-sm font-medium text-ink leading-tight">{displayName}</p>
+              <p className="text-[10px] uppercase font-bold text-brand-700">
+                {session?.user?.role || ""}
+              </p>
+            </div>
+            <ChevronDown className="h-4 w-4 text-ink-muted" />
+          </div>
+        </header>
+
+        {/* Page Content */}
+        <main className="flex-1 p-4 lg:p-6">
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+}
+

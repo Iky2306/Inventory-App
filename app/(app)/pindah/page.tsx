@@ -1,0 +1,288 @@
+"use client";
+
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { ArrowRightLeft, ArrowRight, Loader2, MapPin } from "lucide-react";
+import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+
+interface StokItem {
+  zone: string;
+  row: string;
+  binloc: string;
+  lokasi: string;
+  barcode: string;
+  sku: string;
+  name: string;
+  qtyPcs: string;
+  status: "Terisi" | "Kosong";
+}
+
+function PindahContent() {
+  const searchParams = useSearchParams();
+  const initialAsal = searchParams.get("asal") || "";
+
+  const [rows, setRows] = useState<StokItem[]>([]);
+  const [loadingRows, setLoadingRows] = useState(true);
+  const [selectedAsalLokasi, setSelectedAsalLokasi] = useState(initialAsal);
+
+  // Tujuan (input bebas)
+  const [tujuanZone, setTujuanZone] = useState("");
+  const [tujuanRow, setTujuanRow] = useState("");
+  const [tujuanBinloc, setTujuanBinloc] = useState("");
+
+  const [submitting, setSubmitting] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [confirmDesc, setConfirmDesc] = useState("");
+  const [expectedTujuanSku, setExpectedTujuanSku] = useState<string | undefined>(
+    undefined
+  );
+
+  const loadRows = useCallback(async () => {
+    try {
+      setLoadingRows(true);
+      const res = await fetch("/api/stok");
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Gagal memuat data binloc");
+      setRows(json.data || []);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Gagal memuat data");
+    } finally {
+      setLoadingRows(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadRows();
+  }, [loadRows]);
+
+  const occupiedRows = useMemo(
+    () => rows.filter((r) => r.status === "Terisi"),
+    [rows]
+  );
+
+  const asalItem = useMemo(
+    () => occupiedRows.find((r) => r.lokasi === selectedAsalLokasi) || null,
+    [occupiedRows, selectedAsalLokasi]
+  );
+
+  const tujuanLokasiStr =
+    tujuanZone.trim() && tujuanRow.trim() && tujuanBinloc.trim()
+      ? `${tujuanZone.trim()}-${tujuanRow.trim()}-${tujuanBinloc.trim()}`
+      : "";
+
+  const tujuanExisting = useMemo(() => {
+    if (!tujuanLokasiStr) return null;
+    return rows.find((r) => r.lokasi === tujuanLokasiStr) || null;
+  }, [rows, tujuanLokasiStr]);
+
+  const submitPindah = async (konfirmasi: boolean) => {
+    if (!asalItem) {
+      toast.error("Pilih binloc asal terlebih dahulu");
+      return;
+    }
+
+    try {
+      setSubmitting(true);
+      const res = await fetch("/api/stok/pindah", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          asal: {
+            zone: asalItem.zone,
+            row: asalItem.row,
+            binloc: asalItem.binloc,
+          },
+          tujuan: {
+            zone: tujuanZone.trim(),
+            row: tujuanRow.trim(),
+            binloc: tujuanBinloc.trim(),
+          },
+          konfirmasi,
+          expectedAsalSku: asalItem.sku,
+          expectedTujuanSku: konfirmasi ? expectedTujuanSku : undefined,
+        }),
+      });
+
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Gagal memindahkan SKU");
+
+      if (json.needsConfirmation) {
+        setExpectedTujuanSku(json.existingTujuan?.sku);
+        setConfirmDesc(json.message);
+        setConfirmOpen(true);
+        return;
+      }
+
+      toast.success(json.message || "Berhasil dipindahkan");
+      setConfirmOpen(false);
+      setExpectedTujuanSku(undefined);
+      setSelectedAsalLokasi("");
+      setTujuanZone("");
+      setTujuanRow("");
+      setTujuanBinloc("");
+      await loadRows();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Terjadi kesalahan");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    submitPindah(false);
+  };
+
+  return (
+    <div className="max-w-2xl mx-auto space-y-6">
+      <div>
+        <h2 className="text-2xl font-bold text-ink">Pindah SKU</h2>
+        <p className="text-sm text-ink-muted">
+          Pindahkan barang dari binloc asal ke binloc tujuan (tujuan ditulis dulu, lalu asal dikosongkan)
+        </p>
+      </div>
+
+      <form onSubmit={handleSubmit} className="card space-y-6">
+        {/* Binloc Asal */}
+        <div className="space-y-2">
+          <label className="text-sm font-bold uppercase tracking-wider text-brand-700 flex items-center gap-2">
+            <MapPin className="h-4 w-4" />
+            1. Pilih Binloc Asal (Terisi)
+          </label>
+
+          <select
+            value={selectedAsalLokasi}
+            onChange={(e) => setSelectedAsalLokasi(e.target.value)}
+            disabled={loadingRows}
+            className="input-field"
+            required
+          >
+            <option value="">
+              {loadingRows
+                ? "Memuat daftar binloc..."
+                : "-- Pilih binloc yang berisi SKU --"}
+            </option>
+            {occupiedRows.map((item) => (
+              <option key={item.lokasi} value={item.lokasi}>
+                {item.lokasi} · SKU {item.sku} — {item.name} (Qty {item.qtyPcs || "0"})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Binloc Tujuan */}
+        <div className="space-y-3 border-t border-line pt-5">
+          <label className="text-sm font-bold uppercase tracking-wider text-brand-700 flex items-center gap-2">
+            <MapPin className="h-4 w-4" />
+            2. Lokasi Binloc Tujuan
+          </label>
+
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-ink-muted mb-1">
+                Zone
+              </label>
+              <input
+                type="text"
+                value={tujuanZone}
+                onChange={(e) => setTujuanZone(e.target.value)}
+                placeholder="cth: 1"
+                className="input-field"
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-ink-muted mb-1">
+                Row
+              </label>
+              <input
+                type="text"
+                value={tujuanRow}
+                onChange={(e) => setTujuanRow(e.target.value)}
+                placeholder="cth: 2"
+                className="input-field"
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-ink-muted mb-1">
+                Bin Loc
+              </label>
+              <input
+                type="text"
+                value={tujuanBinloc}
+                onChange={(e) => setTujuanBinloc(e.target.value)}
+                placeholder="cth: 205"
+                className="input-field"
+                required
+              />
+            </div>
+          </div>
+
+          {tujuanExisting?.status === "Terisi" && (
+            <p className="text-xs text-amber-800 bg-amber-50 border border-amber-300 rounded-xl px-3 py-2">
+              Tujuan {tujuanExisting.lokasi} saat ini terisi SKU {tujuanExisting.sku} (
+              {tujuanExisting.name}). Akan diminta konfirmasi replace.
+            </p>
+          )}
+        </div>
+
+        {/* Pratinjau Pindah */}
+        {asalItem && tujuanLokasiStr && (
+          <div className="rounded-xl bg-brand-50 border border-line p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm">
+            <div>
+              <p className="font-bold text-ink">
+                SKU {asalItem.sku} — {asalItem.name}
+              </p>
+              <p className="text-xs text-ink-muted">Qty: {asalItem.qtyPcs || "0"} pcs</p>
+            </div>
+            <div className="inline-flex items-center gap-2 font-bold text-brand-700 shrink-0">
+              <span>{asalItem.lokasi}</span>
+              <ArrowRight className="h-4 w-4" />
+              <span>{tujuanLokasiStr}</span>
+            </div>
+          </div>
+        )}
+
+        <button
+          type="submit"
+          disabled={submitting || !asalItem || !tujuanLokasiStr}
+          className="btn-primary w-full h-12 text-base gap-2"
+        >
+          {submitting ? (
+            <Loader2 className="h-5 w-5 animate-spin" />
+          ) : (
+            <ArrowRightLeft className="h-5 w-5" />
+          )}
+          Pindahkan SKU
+        </button>
+      </form>
+
+      <ConfirmDialog
+        open={confirmOpen}
+        title="Konfirmasi Timpa Binloc Tujuan"
+        description={confirmDesc}
+        confirmLabel="Ya, timpa & pindahkan"
+        loading={submitting}
+        onConfirm={() => submitPindah(true)}
+        onCancel={() => setConfirmOpen(false)}
+      />
+    </div>
+  );
+}
+
+export default function PindahPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="max-w-2xl mx-auto card py-12 text-center text-sm text-ink-muted">
+          Memuat halaman pindah...
+        </div>
+      }
+    >
+      <PindahContent />
+    </Suspense>
+  );
+}
+
