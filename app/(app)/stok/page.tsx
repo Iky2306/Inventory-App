@@ -467,55 +467,149 @@ export default function StokPage() {
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm text-left">
-              <thead className="bg-brand-100 text-brand-700 border-b border-line">
-                {table.getHeaderGroups().map((hg) => (
-                  <tr key={hg.id}>
-                    {hg.headers.map((header) => (
-                      <th
-                        key={header.id}
-                        onClick={header.column.getToggleSortingHandler()}
-                        className="px-4 py-3 font-bold cursor-pointer select-none whitespace-nowrap"
-                      >
-                        <div className="inline-flex items-center gap-1">
-                          {flexRender(
-                            header.column.columnDef.header,
-                            header.getContext()
-                          )}
-                          <ArrowUpDown className="h-3.5 w-3.5 opacity-50" />
+          <>
+            {/* Mobile Card View */}
+            <div className="md:hidden divide-y divide-line">
+              {table.getRowModel().rows.map((row) => {
+                const item = row.original;
+                const isFilled = item.status === "Terisi";
+                return (
+                  <div key={row.id} className="p-4 space-y-2.5 bg-white">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-bold text-ink text-sm">
+                            Z{item.zone}-R{item.row}-{item.binloc}
+                          </span>
+                          <StatusBadge
+                            variant={item.sisi === "Ganjil" ? "ganjil" : "genap"}
+                            label={item.sisi}
+                          />
                         </div>
-                      </th>
-                    ))}
-                  </tr>
-                ))}
-              </thead>
-              <tbody>
-                {table.getRowModel().rows.map((row, i) => (
-                  <tr
-                    key={row.id}
-                    className={`border-b border-line last:border-b-0 hover:bg-brand-100/60 transition-colors ${
-                      i % 2 === 1 ? "bg-brand-50/60" : "bg-white"
-                    }`}
-                  >
-                    {row.getVisibleCells().map((cell) => (
-                      <td key={cell.id} className="px-4 py-3 whitespace-nowrap">
-                        {flexRender(
-                          cell.column.columnDef.cell,
-                          cell.getContext()
+                        <p className="text-xs text-ink-muted mt-0.5">
+                          Zone {item.zone} · Row {item.row} · Bin {item.binloc}
+                        </p>
+                      </div>
+                      <StatusBadge
+                        variant={isFilled ? "terisi" : "kosong"}
+                        label={item.status}
+                      />
+                    </div>
+
+                    {isFilled ? (
+                      <div className="rounded-xl bg-brand-50/70 p-2.5 space-y-1 text-xs">
+                        <p className="font-semibold text-ink line-clamp-2">{item.name || "—"}</p>
+                        <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-ink-muted">
+                          <span>SKU: <strong className="font-mono text-ink">{item.sku || "—"}</strong></span>
+                          {item.barcode && (
+                            <span>Barcode: <span className="font-mono">{item.barcode}</span></span>
+                          )}
+                          <span>Qty: <strong className="text-brand-700">{item.qtyPcs || "0"}</strong></span>
+                        </div>
+                        {item.subCategory && (
+                          <p className="text-[11px] text-ink-muted">{item.subCategory}</p>
                         )}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-ink-muted italic">Binloc kosong</p>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                      <Link
+                        href={`/input?zone=${encodeURIComponent(item.zone)}&row=${encodeURIComponent(item.row)}&binloc=${encodeURIComponent(item.binloc)}`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-brand-700 text-brand-700 hover:bg-brand-50"
+                      >
+                        <PackagePlus className="h-3.5 w-3.5" />
+                        {isFilled ? "Ganti" : "Isi"}
+                      </Link>
+                      {isFilled && (
+                        <>
+                          <Link
+                            href={`/pindah?asal=${encodeURIComponent(item.lokasi)}`}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-line text-ink hover:bg-brand-50"
+                          >
+                            <ArrowRightLeft className="h-3.5 w-3.5" />
+                            Pindah
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setQtyTarget(item);
+                              setNewQty(item.qtyPcs || "0");
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-line text-ink hover:bg-brand-50"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                            Qty
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setClearTarget(item)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-red-300 text-red-600 hover:bg-red-50"
+                            title="Kosongkan binloc"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Kosongkan
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop Table View */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-sm text-left">
+                <thead className="bg-brand-100 text-brand-700 border-b border-line">
+                  {table.getHeaderGroups().map((hg) => (
+                    <tr key={hg.id}>
+                      {hg.headers.map((header) => (
+                        <th
+                          key={header.id}
+                          onClick={header.column.getToggleSortingHandler()}
+                          className="px-4 py-3 font-bold cursor-pointer select-none whitespace-nowrap"
+                        >
+                          <div className="inline-flex items-center gap-1">
+                            {flexRender(
+                              header.column.columnDef.header,
+                              header.getContext()
+                            )}
+                            <ArrowUpDown className="h-3.5 w-3.5 opacity-50" />
+                          </div>
+                        </th>
+                      ))}
+                    </tr>
+                  ))}
+                </thead>
+                <tbody>
+                  {table.getRowModel().rows.map((row, i) => (
+                    <tr
+                      key={row.id}
+                      className={`border-b border-line last:border-b-0 hover:bg-brand-100/60 transition-colors ${
+                        i % 2 === 1 ? "bg-brand-50/60" : "bg-white"
+                      }`}
+                    >
+                      {row.getVisibleCells().map((cell) => (
+                        <td key={cell.id} className="px-4 py-3 whitespace-nowrap">
+                          {flexRender(
+                            cell.column.columnDef.cell,
+                            cell.getContext()
+                          )}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
 
         {/* Pagination */}
         {!loading && filteredData.length > 0 && (
-          <div className="flex items-center justify-between px-4 py-3 border-t border-line bg-white text-sm">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-3 border-t border-line bg-white text-sm">
             <span className="text-ink-muted">
               Halaman {table.getState().pagination.pageIndex + 1} dari{" "}
               {table.getPageCount()}

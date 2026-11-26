@@ -64,7 +64,7 @@ export default function LogPage() {
           </p>
         </div>
 
-        <button onClick={loadLogs} disabled={loading} className="btn-secondary gap-2">
+        <button onClick={loadLogs} disabled={loading} className="btn-secondary gap-2 self-start sm:self-auto">
           <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
           Muat ulang
         </button>
@@ -117,42 +117,75 @@ export default function LogPage() {
             <p className="font-semibold text-ink">Belum ada catatan aktivitas</p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm text-left">
-              <thead className="bg-brand-100 text-brand-700 border-b border-line">
-                <tr>
-                  <th className="px-4 py-3 font-bold">Waktu</th>
-                  <th className="px-4 py-3 font-bold">User</th>
-                  <th className="px-4 py-3 font-bold">Aksi</th>
-                  <th className="px-4 py-3 font-bold">Asal</th>
-                  <th className="px-4 py-3 font-bold">Tujuan</th>
-                  <th className="px-4 py-3 font-bold">SKU Lama → Baru</th>
-                  <th className="px-4 py-3 font-bold">Qty Lama → Baru</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((l, i) => (
-                  <tr key={i} className="border-b border-line last:border-b-0">
-                    <td className="px-4 py-2.5 whitespace-nowrap text-xs">{l.waktu}</td>
-                    <td className="px-4 py-2.5 font-semibold">{l.username}</td>
-                    <td className="px-4 py-2.5">
-                      <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-brand-100 text-brand-700">
-                        {l.aksi}
-                      </span>
-                    </td>
-                    <td className="px-4 py-2.5 font-mono text-xs">{l.lokasiAsal || "—"}</td>
-                    <td className="px-4 py-2.5 font-mono text-xs">{l.lokasiTujuan || "—"}</td>
-                    <td className="px-4 py-2.5 font-mono text-xs">
-                      {l.skuLama || "—"} → {l.skuBaru || "—"}
-                    </td>
-                    <td className="px-4 py-2.5 text-xs">
-                      {l.qtyLama || "—"} → {l.qtyBaru || "—"}
-                    </td>
+          <>
+            {/* Mobile Card View */}
+            <div className="md:hidden divide-y divide-line">
+              {filtered.map((l, i) => (
+                <div key={i} className="p-4 space-y-2 bg-white text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="px-2 py-0.5 rounded-full font-bold bg-brand-100 text-brand-700">
+                      {l.aksi}
+                    </span>
+                    <span className="text-ink-muted">{l.waktu}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-ink">User: {l.username}</span>
+                    <span className="font-mono text-ink-muted">
+                      {l.lokasiAsal || "—"} → {l.lokasiTujuan || "—"}
+                    </span>
+                  </div>
+                  <div className="rounded-xl bg-brand-50/70 p-2 space-y-0.5 text-ink-muted">
+                    <div>
+                      SKU: <span className="font-mono text-ink">{l.skuLama || "—"}</span> →{" "}
+                      <span className="font-mono text-ink font-semibold">{l.skuBaru || "—"}</span>
+                    </div>
+                    <div>
+                      Qty: <span className="text-ink">{l.qtyLama || "—"}</span> →{" "}
+                      <span className="text-ink font-semibold">{l.qtyBaru || "—"}</span>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop Table View */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-sm text-left">
+                <thead className="bg-brand-100 text-brand-700 border-b border-line">
+                  <tr>
+                    <th className="px-4 py-3 font-bold">Waktu</th>
+                    <th className="px-4 py-3 font-bold">User</th>
+                    <th className="px-4 py-3 font-bold">Aksi</th>
+                    <th className="px-4 py-3 font-bold">Asal</th>
+                    <th className="px-4 py-3 font-bold">Tujuan</th>
+                    <th className="px-4 py-3 font-bold">SKU Lama → Baru</th>
+                    <th className="px-4 py-3 font-bold">Qty Lama → Baru</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {filtered.map((l, i) => (
+                    <tr key={i} className="border-b border-line last:border-b-0">
+                      <td className="px-4 py-2.5 whitespace-nowrap text-xs">{l.waktu}</td>
+                      <td className="px-4 py-2.5 font-semibold">{l.username}</td>
+                      <td className="px-4 py-2.5">
+                        <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-brand-100 text-brand-700">
+                          {l.aksi}
+                        </span>
+                      </td>
+                      <td className="px-4 py-2.5 font-mono text-xs">{l.lokasiAsal || "—"}</td>
+                      <td className="px-4 py-2.5 font-mono text-xs">{l.lokasiTujuan || "—"}</td>
+                      <td className="px-4 py-2.5 font-mono text-xs">
+                        {l.skuLama || "—"} → {l.skuBaru || "—"}
+                      </td>
+                      <td className="px-4 py-2.5 text-xs">
+                        {l.qtyLama || "—"} → {l.qtyBaru || "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
     </div>

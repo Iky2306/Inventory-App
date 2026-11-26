@@ -148,7 +148,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="min-h-screen flex">
+    <div className="min-h-screen flex overflow-x-hidden">
       {/* Sidebar Desktop */}
       <aside className="hidden lg:flex lg:w-64 lg:flex-col bg-white border-r border-line fixed inset-y-0 left-0 z-30">
         <SidebarContent isAdmin={isAdmin} />
@@ -168,7 +168,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       )}
 
       {/* Main Content */}
-      <div className="flex-1 lg:ml-64 flex flex-col min-h-screen">
+      <div className="flex-1 min-w-0 lg:ml-64 flex flex-col min-h-screen">
         {/* Header */}
         <header className="sticky top-0 z-20 bg-white border-b border-line px-4 lg:px-6 h-16 flex items-center gap-4">
           {/* Hamburger */}
@@ -209,7 +209,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </header>
 
         {/* Page Content */}
-        <main className="flex-1 p-4 lg:p-6">
+        <main className="flex-1 min-w-0 p-4 lg:p-6">
           {children}
         </main>
       </div>

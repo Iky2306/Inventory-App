@@ -213,23 +213,23 @@ function InputBinlocContent() {
   };
 
   return (
-    <div className="max-w-2xl mx-auto space-y-6">
+    <div className="max-w-2xl mx-auto space-y-4 sm:space-y-6">
       <div>
-        <h2 className="text-2xl font-bold text-ink">Input / Isi Binloc</h2>
-        <p className="text-sm text-ink-muted">
+        <h2 className="text-xl sm:text-2xl font-bold text-ink">Input / Isi Binloc</h2>
+        <p className="text-xs sm:text-sm text-ink-muted">
           Masukkan lokasi Zone, Row, Bin Loc lalu scan barcode atau ketik SKU
         </p>
       </div>
 
-      <form onSubmit={handleSubmit} className="card space-y-6">
+      <form onSubmit={handleSubmit} className="card space-y-4 sm:space-y-6">
         {/* Bagian 1: Lokasi */}
-        <div className="space-y-3">
-          <h3 className="text-sm font-bold uppercase tracking-wider text-brand-700 flex items-center gap-2">
-            <MapPin className="h-4 w-4" />
+        <div className="space-y-2.5 sm:space-y-3">
+          <h3 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-brand-700 flex items-center gap-2">
+            <MapPin className="h-4 w-4 shrink-0" />
             1. Lokasi Binloc
           </h3>
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-3 gap-2 sm:gap-3">
             <div>
               <label className="block text-xs font-semibold text-ink-muted mb-1">
                 Zone
