@@ -42,6 +42,7 @@ function InputBinlocContent() {
   // Submit & ConfirmDialog
   const [submitting, setSubmitting] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [conflictType, setConflictType] = useState<"same_sku" | "multi_sku">("same_sku");
   const [confirmDesc, setConfirmDesc] = useState("");
   const [expectedExistingSku, setExpectedExistingSku] = useState<string | undefined>(
     undefined
@@ -109,7 +110,7 @@ function InputBinlocContent() {
     }
   }, [searchParams, lookupMaster]);
 
-  const submitToServer = async (konfirmasi: boolean) => {
+  const submitToServer = async (mode: "auto" | "merge" | "replace") => {
     try {
       setSubmitting(true);
       const res = await fetch("/api/stok/isi", {
@@ -124,8 +125,9 @@ function InputBinlocContent() {
           name: name.trim(),
           department: department.trim(),
           qtyPcs: qtyPcs.trim() || "0",
-          konfirmasi,
-          expectedSku: konfirmasi ? expectedExistingSku : undefined,
+          mode,
+          konfirmasi: mode !== "auto",
+          expectedSku: mode === "replace" ? expectedExistingSku : undefined,
         }),
       });
 
@@ -136,6 +138,7 @@ function InputBinlocContent() {
 
       if (json.needsConfirmation) {
         setExpectedExistingSku(json.existing?.sku);
+        setConflictType(json.conflictType || "same_sku");
         setConfirmDesc(json.message);
         setConfirmOpen(true);
         return;
@@ -163,7 +166,7 @@ function InputBinlocContent() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    submitToServer(false);
+    submitToServer("auto");
   };
 
   return (
@@ -376,15 +379,51 @@ function InputBinlocContent() {
         </button>
       </form>
 
-      <ConfirmDialog
-        open={confirmOpen}
-        title="Konfirmasi Replace Binloc"
-        description={confirmDesc}
-        confirmLabel="Ya, ganti"
-        loading={submitting}
-        onConfirm={() => submitToServer(true)}
-        onCancel={() => setConfirmOpen(false)}
-      />
+      {confirmOpen && conflictType === "multi_sku" ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40">
+          <div className="card w-full max-w-md space-y-4 shadow-xl">
+            <h3 className="text-lg font-bold text-ink">Binloc Sudah Terisi</h3>
+            <p className="text-sm text-ink-muted">{confirmDesc}</p>
+            <div className="flex flex-col sm:flex-row justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmOpen(false)}
+                disabled={submitting}
+                className="btn-secondary"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => submitToServer("replace")}
+                disabled={submitting}
+                className="btn-danger"
+              >
+                Ganti (Replace)
+              </button>
+              <button
+                type="button"
+                onClick={() => submitToServer("merge")}
+                disabled={submitting}
+                className="btn-primary gap-2"
+              >
+                {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                Gabung (Multi-SKU)
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <ConfirmDialog
+          open={confirmOpen}
+          title="Perbarui Data SKU di Binloc"
+          description={confirmDesc}
+          confirmLabel="Ya, perbarui"
+          loading={submitting}
+          onConfirm={() => submitToServer("replace")}
+          onCancel={() => setConfirmOpen(false)}
+        />
+      )}
     </div>
   );
 }

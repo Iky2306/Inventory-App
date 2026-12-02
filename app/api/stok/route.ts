@@ -16,10 +16,27 @@ export async function GET(req: NextRequest) {
 
     const data = await readMonitoring();
 
-    // Deteksi kunci lokasi dobel (Zone-Row-BinLoc)
-    const keyCounts = new Map<string, number>();
+    // Cek lokasi yang punya minimal 1 baris terisi agar baris kosong sisa tidak jadi "hantu"
+    const filledLocations = new Set<string>();
     for (const row of data) {
-      const k = `${row.zone}-${row.row}-${row.binloc}`;
+      if (row.sku) filledLocations.add(`${row.zone}-${row.row}-${row.binloc}`);
+    }
+
+    const seenEmptyLocations = new Set<string>();
+    const cleanData = data.filter((row) => {
+      const loc = `${row.zone}-${row.row}-${row.binloc}`;
+      if (row.sku) return true;
+      if (filledLocations.has(loc)) return false;
+      if (seenEmptyLocations.has(loc)) return false;
+      seenEmptyLocations.add(loc);
+      return true;
+    });
+
+    // Deteksi duplikat (Lokasi + SKU) pada baris terisi
+    const keyCounts = new Map<string, number>();
+    for (const row of cleanData) {
+      if (!row.sku) continue;
+      const k = `${row.zone}-${row.row}-${row.binloc} (${row.sku})`;
       keyCounts.set(k, (keyCounts.get(k) || 0) + 1);
     }
     const duplicates = Array.from(keyCounts.entries())
@@ -27,7 +44,7 @@ export async function GET(req: NextRequest) {
       .map(([key]) => key);
 
     // Tambahkan status & sisi (dihitung, tidak disimpan)
-    const enriched = data
+    const enriched = cleanData
       .map((row) => ({
         ...row,
         lokasi: `${row.zone}-${row.row}-${row.binloc}`,
@@ -38,7 +55,8 @@ export async function GET(req: NextRequest) {
         (a, b) =>
           Number(a.zone) - Number(b.zone) ||
           Number(a.row) - Number(b.row) ||
-          Number(a.binloc) - Number(b.binloc)
+          Number(a.binloc) - Number(b.binloc) ||
+          a.sku.localeCompare(b.sku)
       );
 
     return NextResponse.json({

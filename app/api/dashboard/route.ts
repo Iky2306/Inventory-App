@@ -20,8 +20,28 @@ export async function GET(req: NextRequest) {
       process.env.LARK_SHEET_ID_LOG ? readLogs() : Promise.resolve([]),
     ]);
 
-    const totalBinloc = monitoring.length;
-    const terisi = monitoring.filter((r) => r.sku).length;
+    // Kelompokkan per lokasi fisik unik agar multi-SKU di 1 binloc tetap dihitung 1 pallet
+    const locationStatusMap = new Map<
+      string,
+      { zone: string; row: string; filled: boolean }
+    >();
+    for (const r of monitoring) {
+      const locKey = `${r.zone}-${r.row}-${r.binloc}`;
+      const prev = locationStatusMap.get(locKey);
+      if (!prev) {
+        locationStatusMap.set(locKey, {
+          zone: r.zone,
+          row: r.row,
+          filled: Boolean(r.sku),
+        });
+      } else if (r.sku) {
+        prev.filled = true;
+      }
+    }
+
+    const uniqueLocations = Array.from(locationStatusMap.values());
+    const totalBinloc = uniqueLocations.length;
+    const terisi = uniqueLocations.filter((l) => l.filled).length;
     const kosong = totalBinloc - terisi;
     const okupansi = totalBinloc > 0 ? Math.round((terisi / totalBinloc) * 100) : 0;
 
@@ -36,7 +56,7 @@ export async function GET(req: NextRequest) {
       if (!skuSet.has(sku)) skuTanpaBinloc++;
     }
 
-    // Okupansi per Zone & per Zone-Row
+    // Okupansi per Zone & per Zone-Row (berdasarkan lokasi fisik unik)
     const zoneMap = new Map<
       string,
       { total: number; terisi: number; rows: Set<string> }
@@ -46,23 +66,23 @@ export async function GET(req: NextRequest) {
       { zone: string; row: string; total: number; terisi: number }
     >();
 
-    for (const row of monitoring) {
-      const z = row.zone;
+    for (const loc of uniqueLocations) {
+      const z = loc.zone;
       if (!zoneMap.has(z)) {
         zoneMap.set(z, { total: 0, terisi: 0, rows: new Set() });
       }
       const zEntry = zoneMap.get(z)!;
       zEntry.total++;
-      zEntry.rows.add(row.row);
-      if (row.sku) zEntry.terisi++;
+      zEntry.rows.add(loc.row);
+      if (loc.filled) zEntry.terisi++;
 
-      const zrKey = `${row.zone}-${row.row}`;
+      const zrKey = `${loc.zone}-${loc.row}`;
       if (!rowMap.has(zrKey)) {
-        rowMap.set(zrKey, { zone: row.zone, row: row.row, total: 0, terisi: 0 });
+        rowMap.set(zrKey, { zone: loc.zone, row: loc.row, total: 0, terisi: 0 });
       }
       const rEntry = rowMap.get(zrKey)!;
       rEntry.total++;
-      if (row.sku) rEntry.terisi++;
+      if (loc.filled) rEntry.terisi++;
     }
 
     const okupansiPerZone = Array.from(zoneMap.entries())

@@ -47,20 +47,34 @@ async function readFreshMonitoring(): Promise<BinlocRow[]> {
   return readMonitoring();
 }
 
-function findByLokasi(
+function findRowsByLokasi(
   rows: BinlocRow[],
   zone: string,
   row: string,
   binloc: string
-): BinlocRow | undefined {
+): BinlocRow[] {
   const z = zone.trim();
   const r = row.trim();
   const b = binloc.trim();
-  return rows.find((item) => item.zone === z && item.row === r && item.binloc === b);
+  return rows.filter((item) => item.zone === z && item.row === r && item.binloc === b);
+}
+
+function findTargetFilledRow(
+  rows: BinlocRow[],
+  zone: string,
+  row: string,
+  binloc: string,
+  sku?: string
+): BinlocRow | undefined {
+  const filled = findRowsByLokasi(rows, zone, row, binloc).filter((item) => Boolean(item.sku));
+  if (sku && sku.trim()) {
+    return filled.find((item) => item.sku === sku.trim());
+  }
+  return filled[0];
 }
 
 // ====================================
-// 1. ISI / REPLACE BINLOC
+// 1. ISI / REPLACE / GABUNG BINLOC
 // ====================================
 
 export interface IsiBinlocInput {
@@ -73,66 +87,50 @@ export interface IsiBinlocInput {
   department: string;
   qtyPcs: string;
   konfirmasi?: boolean;
+  mode?: "auto" | "merge" | "replace";
   expectedSku?: string;
   username?: string;
 }
 
 export async function isiBinloc(input: IsiBinlocInput) {
   const rows = await readFreshMonitoring();
-  const existing = findByLokasi(rows, input.zone, input.row, input.binloc);
+  const existingRows = findRowsByLokasi(rows, input.zone, input.row, input.binloc);
+  const filledRows = existingRows.filter((r) => Boolean(r.sku));
+  const emptyRow = existingRows.find((r) => !r.sku);
   const lokasi = formatLokasi(input.zone, input.row, input.binloc);
   const actor = input.username || "system";
   const ganjilGenap = getGanjilGenap(input.binloc);
+  const skuTrimmed = input.sku.trim();
+  const mode = input.mode || (input.konfirmasi ? "replace" : "auto");
 
-  // Kasus 1: Baris binloc belum ada -> buat baris baru
-  if (!existing) {
-    await appendMonitoringRow({
-      zone: input.zone.trim(),
-      row: input.row.trim(),
-      binloc: input.binloc.trim(),
-      ganjilGenap,
-      barcode: input.barcode.trim(),
-      sku: input.sku.trim(),
-      name: input.name.trim(),
-      department: input.department.trim(),
-      qtyPcs: input.qtyPcs.trim() || "0",
-    });
-
-    await appendLog({
-      waktu: nowIsoJakarta(),
-      username: actor,
-      aksi: "ISI",
-      lokasiAsal: lokasi,
-      lokasiTujuan: "",
-      skuLama: "",
-      skuBaru: input.sku.trim(),
-      qtyLama: "",
-      qtyBaru: input.qtyPcs.trim() || "0",
-    });
-
-    return {
-      needsConfirmation: false,
-      action: "ISI" as const,
-      lokasi,
-      message: `Berhasil mengisi binloc baru ${lokasi}`,
-    };
-  }
-
-  // Kasus 2: Baris ada, tapi kosong (SKU kosong)
-  if (!existing.sku) {
-    if (input.expectedSku !== undefined && input.expectedSku !== "") {
-      throw new ConflictError("Data sudah berubah, muat ulang");
+  // Kasus 1: Lokasi belum terisi SKU apapun
+  if (filledRows.length === 0) {
+    if (emptyRow) {
+      if (input.expectedSku !== undefined && input.expectedSku !== "") {
+        throw new ConflictError("Data sudah berubah, muat ulang");
+      }
+      await writeMonitoringRow(emptyRow.rowIndex, {
+        ganjilGenap,
+        barcode: input.barcode.trim(),
+        sku: skuTrimmed,
+        name: input.name.trim(),
+        department: input.department.trim(),
+        qtyPcs: input.qtyPcs.trim() || "0",
+      });
+    } else {
+      await appendMonitoringRow({
+        zone: input.zone.trim(),
+        row: input.row.trim(),
+        binloc: input.binloc.trim(),
+        ganjilGenap,
+        barcode: input.barcode.trim(),
+        sku: skuTrimmed,
+        name: input.name.trim(),
+        department: input.department.trim(),
+        qtyPcs: input.qtyPcs.trim() || "0",
+      });
     }
 
-    await writeMonitoringRow(existing.rowIndex, {
-      ganjilGenap,
-      barcode: input.barcode.trim(),
-      sku: input.sku.trim(),
-      name: input.name.trim(),
-      department: input.department.trim(),
-      qtyPcs: input.qtyPcs.trim() || "0",
-    });
-
     await appendLog({
       waktu: nowIsoJakarta(),
       username: actor,
@@ -140,7 +138,7 @@ export async function isiBinloc(input: IsiBinlocInput) {
       lokasiAsal: lokasi,
       lokasiTujuan: "",
       skuLama: "",
-      skuBaru: input.sku.trim(),
+      skuBaru: skuTrimmed,
       qtyLama: "",
       qtyBaru: input.qtyPcs.trim() || "0",
     });
@@ -153,34 +151,144 @@ export async function isiBinloc(input: IsiBinlocInput) {
     };
   }
 
-  // Kasus 3: Baris ada dan sudah berisi SKU
-  if (!input.konfirmasi) {
+  const sameSkuRow = filledRows.find((r) => r.sku === skuTrimmed);
+
+  // Kasus 2: SKU yang sama sudah ada di binloc ini -> konfirmasi replace
+  if (sameSkuRow) {
+    if (mode === "auto") {
+      return {
+        needsConfirmation: true,
+        conflictType: "same_sku" as const,
+        lokasi,
+        existing: {
+          sku: sameSkuRow.sku,
+          name: sameSkuRow.name,
+          barcode: sameSkuRow.barcode,
+          qtyPcs: sameSkuRow.qtyPcs,
+        },
+        message: `SKU ${sameSkuRow.sku} (${sameSkuRow.name}) sudah ada di binloc ${lokasi} dengan Qty ${sameSkuRow.qtyPcs || "0"}. Perbarui datanya?`,
+      };
+    }
+
+    if (input.expectedSku !== undefined && input.expectedSku !== sameSkuRow.sku) {
+      throw new ConflictError("Data sudah berubah, muat ulang");
+    }
+
+    await writeMonitoringRow(sameSkuRow.rowIndex, {
+      ganjilGenap,
+      barcode: input.barcode.trim(),
+      sku: skuTrimmed,
+      name: input.name.trim(),
+      department: input.department.trim(),
+      qtyPcs: input.qtyPcs.trim() || "0",
+    });
+
+    await appendLog({
+      waktu: nowIsoJakarta(),
+      username: actor,
+      aksi: "REPLACE",
+      lokasiAsal: lokasi,
+      lokasiTujuan: "",
+      skuLama: sameSkuRow.sku,
+      skuBaru: skuTrimmed,
+      qtyLama: sameSkuRow.qtyPcs,
+      qtyBaru: input.qtyPcs.trim() || "0",
+    });
+
     return {
-      needsConfirmation: true,
+      needsConfirmation: false,
+      action: "REPLACE" as const,
       lokasi,
-      existing: {
-        sku: existing.sku,
-        name: existing.name,
-        barcode: existing.barcode,
-        qtyPcs: existing.qtyPcs,
-      },
-      message: `Binloc ${lokasi} berisi SKU ${existing.sku} (${existing.name}). Ganti dengan SKU ${input.sku}?`,
+      message: `Data SKU ${skuTrimmed} di binloc ${lokasi} diperbarui`,
     };
   }
 
-  // Cek perlindungan edit bersamaan
-  if (input.expectedSku !== undefined && input.expectedSku !== existing.sku) {
+  // Kasus 3: Binloc sudah terisi SKU lain -> tawarkan Gabung (Multi-SKU) atau Replace
+  if (mode === "auto") {
+    const first = filledRows[0];
+    const previewNames = filledRows
+      .map((r) => `${r.sku} (${r.name})`)
+      .slice(0, 2)
+      .join(", ");
+    const extra = filledRows.length > 2 ? ` +${filledRows.length - 2} lainnya` : "";
+    return {
+      needsConfirmation: true,
+      conflictType: "multi_sku" as const,
+      lokasi,
+      existing: {
+        sku: first.sku,
+        name: first.name,
+        barcode: first.barcode,
+        qtyPcs: first.qtyPcs,
+      },
+      existingCount: filledRows.length,
+      message: `Binloc ${lokasi} sudah berisi ${previewNames}${extra}. Gabung ke pallet ini (Multi-SKU) atau Ganti (Replace)?`,
+    };
+  }
+
+  if (mode === "merge") {
+    if (emptyRow) {
+      await writeMonitoringRow(emptyRow.rowIndex, {
+        ganjilGenap,
+        barcode: input.barcode.trim(),
+        sku: skuTrimmed,
+        name: input.name.trim(),
+        department: input.department.trim(),
+        qtyPcs: input.qtyPcs.trim() || "0",
+      });
+    } else {
+      await appendMonitoringRow({
+        zone: input.zone.trim(),
+        row: input.row.trim(),
+        binloc: input.binloc.trim(),
+        ganjilGenap,
+        barcode: input.barcode.trim(),
+        sku: skuTrimmed,
+        name: input.name.trim(),
+        department: input.department.trim(),
+        qtyPcs: input.qtyPcs.trim() || "0",
+      });
+    }
+
+    await appendLog({
+      waktu: nowIsoJakarta(),
+      username: actor,
+      aksi: "GABUNG",
+      lokasiAsal: lokasi,
+      lokasiTujuan: "",
+      skuLama: filledRows.map((r) => r.sku).join(", "),
+      skuBaru: skuTrimmed,
+      qtyLama: "",
+      qtyBaru: input.qtyPcs.trim() || "0",
+    });
+
+    return {
+      needsConfirmation: false,
+      action: "GABUNG" as const,
+      lokasi,
+      message: `SKU ${skuTrimmed} digabungkan ke binloc ${lokasi}`,
+    };
+  }
+
+  // mode === "replace"
+  const primary = filledRows[0];
+  if (input.expectedSku !== undefined && input.expectedSku !== primary.sku) {
     throw new ConflictError("Data sudah berubah, muat ulang");
   }
 
-  await writeMonitoringRow(existing.rowIndex, {
+  await writeMonitoringRow(primary.rowIndex, {
     ganjilGenap,
     barcode: input.barcode.trim(),
-    sku: input.sku.trim(),
+    sku: skuTrimmed,
     name: input.name.trim(),
     department: input.department.trim(),
     qtyPcs: input.qtyPcs.trim() || "0",
   });
+
+  // Kosongkan baris SKU lain di binloc yang sama jika sebelumnya multi-SKU
+  for (const extraRow of filledRows.slice(1)) {
+    await clearMonitoringRow(extraRow.rowIndex);
+  }
 
   await appendLog({
     waktu: nowIsoJakarta(),
@@ -188,9 +296,9 @@ export async function isiBinloc(input: IsiBinlocInput) {
     aksi: "REPLACE",
     lokasiAsal: lokasi,
     lokasiTujuan: "",
-    skuLama: existing.sku,
-    skuBaru: input.sku.trim(),
-    qtyLama: existing.qtyPcs,
+    skuLama: filledRows.map((r) => r.sku).join(", "),
+    skuBaru: skuTrimmed,
+    qtyLama: primary.qtyPcs,
     qtyBaru: input.qtyPcs.trim() || "0",
   });
 
@@ -198,7 +306,7 @@ export async function isiBinloc(input: IsiBinlocInput) {
     needsConfirmation: false,
     action: "REPLACE" as const,
     lokasi,
-    message: `Binloc ${lokasi} berhasil diganti ke SKU ${input.sku.trim()}`,
+    message: `Binloc ${lokasi} berhasil diganti ke SKU ${skuTrimmed}`,
   };
 }
 
@@ -209,7 +317,9 @@ export async function isiBinloc(input: IsiBinlocInput) {
 export interface PindahBinlocInput {
   asal: { zone: string; row: string; binloc: string };
   tujuan: { zone: string; row: string; binloc: string };
+  sku?: string;
   konfirmasi?: boolean;
+  tujuanMode?: "auto" | "merge" | "replace";
   expectedAsalSku?: string;
   expectedTujuanSku?: string;
   username?: string;
@@ -224,57 +334,90 @@ export async function pindahBinloc(input: PindahBinlocInput) {
   }
 
   const rows = await readFreshMonitoring();
-  const rowAsal = findByLokasi(rows, input.asal.zone, input.asal.row, input.asal.binloc);
-  const rowTujuan = findByLokasi(rows, input.tujuan.zone, input.tujuan.row, input.tujuan.binloc);
+  const rowAsal = findTargetFilledRow(
+    rows,
+    input.asal.zone,
+    input.asal.row,
+    input.asal.binloc,
+    input.sku
+  );
+  const tujuanRows = findRowsByLokasi(
+    rows,
+    input.tujuan.zone,
+    input.tujuan.row,
+    input.tujuan.binloc
+  );
+  const filledTujuan = tujuanRows.filter((r) => Boolean(r.sku));
+  const emptyTujuan = tujuanRows.find((r) => !r.sku);
 
   if (!rowAsal || !rowAsal.sku) {
-    throw new BadRequestError(`Binloc asal ${lokasiAsal} kosong`);
+    throw new BadRequestError(
+      input.sku
+        ? `SKU ${input.sku} tidak ditemukan di binloc ${lokasiAsal}`
+        : `Binloc asal ${lokasiAsal} kosong`
+    );
   }
 
   if (input.expectedAsalSku !== undefined && input.expectedAsalSku !== rowAsal.sku) {
     throw new ConflictError("Data binloc asal sudah berubah, muat ulang");
   }
 
-  const tujuanTerisi = Boolean(rowTujuan && rowTujuan.sku);
+  const tujuanTerisi = filledTujuan.length > 0;
+  const tujuanMode = input.tujuanMode || (input.konfirmasi ? "replace" : "auto");
 
-  if (tujuanTerisi && !input.konfirmasi) {
+  if (tujuanTerisi && tujuanMode === "auto") {
+    const firstTujuan = filledTujuan[0];
     return {
       needsConfirmation: true,
+      conflictType: "multi_sku" as const,
       lokasiAsal,
       lokasiTujuan,
       existingTujuan: {
-        sku: rowTujuan!.sku,
-        name: rowTujuan!.name,
-        qtyPcs: rowTujuan!.qtyPcs,
+        sku: firstTujuan.sku,
+        name: firstTujuan.name,
+        qtyPcs: firstTujuan.qtyPcs,
       },
-      message: `Binloc tujuan ${lokasiTujuan} berisi SKU ${rowTujuan!.sku} (${rowTujuan!.name}). Timpa dengan SKU ${rowAsal.sku}?`,
+      message: `Binloc tujuan ${lokasiTujuan} sudah berisi SKU ${firstTujuan.sku} (${firstTujuan.name}). Gabung ke pallet tujuan (Multi-SKU) atau Timpa (Replace)?`,
     };
   }
 
-  if (
-    tujuanTerisi &&
-    input.expectedTujuanSku !== undefined &&
-    input.expectedTujuanSku !== rowTujuan!.sku
-  ) {
-    throw new ConflictError("Data binloc tujuan sudah berubah, muat ulang");
-  }
+  const tujuanGanjilGenap = getGanjilGenap(input.tujuan.binloc);
 
   // Urutan tulis aman: tulis tujuan dulu, baru kosongkan asal
-  const tujuanGanjilGenap = getGanjilGenap(input.tujuan.binloc);
-  if (!rowTujuan) {
-    await appendMonitoringRow({
-      zone: input.tujuan.zone.trim(),
-      row: input.tujuan.row.trim(),
-      binloc: input.tujuan.binloc.trim(),
-      ganjilGenap: tujuanGanjilGenap,
-      barcode: rowAsal.barcode,
-      sku: rowAsal.sku,
-      name: rowAsal.name,
-      department: rowAsal.department,
-      qtyPcs: rowAsal.qtyPcs,
-    });
+  if (!tujuanTerisi || tujuanMode === "merge") {
+    if (emptyTujuan) {
+      await writeMonitoringRow(emptyTujuan.rowIndex, {
+        ganjilGenap: tujuanGanjilGenap,
+        barcode: rowAsal.barcode,
+        sku: rowAsal.sku,
+        name: rowAsal.name,
+        department: rowAsal.department,
+        qtyPcs: rowAsal.qtyPcs,
+      });
+    } else {
+      await appendMonitoringRow({
+        zone: input.tujuan.zone.trim(),
+        row: input.tujuan.row.trim(),
+        binloc: input.tujuan.binloc.trim(),
+        ganjilGenap: tujuanGanjilGenap,
+        barcode: rowAsal.barcode,
+        sku: rowAsal.sku,
+        name: rowAsal.name,
+        department: rowAsal.department,
+        qtyPcs: rowAsal.qtyPcs,
+      });
+    }
   } else {
-    await writeMonitoringRow(rowTujuan.rowIndex, {
+    // tujuanMode === "replace"
+    const primaryTujuan = filledTujuan[0];
+    if (
+      input.expectedTujuanSku !== undefined &&
+      input.expectedTujuanSku !== primaryTujuan.sku
+    ) {
+      throw new ConflictError("Data binloc tujuan sudah berubah, muat ulang");
+    }
+
+    await writeMonitoringRow(primaryTujuan.rowIndex, {
       ganjilGenap: tujuanGanjilGenap,
       barcode: rowAsal.barcode,
       sku: rowAsal.sku,
@@ -282,26 +425,36 @@ export async function pindahBinloc(input: PindahBinlocInput) {
       department: rowAsal.department,
       qtyPcs: rowAsal.qtyPcs,
     });
+
+    for (const extraRow of filledTujuan.slice(1)) {
+      await clearMonitoringRow(extraRow.rowIndex);
+    }
   }
 
   await clearMonitoringRow(rowAsal.rowIndex);
 
   const actor = input.username || "system";
+  const aksi = !tujuanTerisi
+    ? "PINDAH"
+    : tujuanMode === "merge"
+    ? "PINDAH+GABUNG"
+    : "PINDAH+REPLACE";
+
   await appendLog({
     waktu: nowIsoJakarta(),
     username: actor,
-    aksi: tujuanTerisi ? "PINDAH+REPLACE" : "PINDAH",
+    aksi,
     lokasiAsal,
     lokasiTujuan,
-    skuLama: tujuanTerisi ? rowTujuan!.sku : rowAsal.sku,
+    skuLama: tujuanTerisi ? filledTujuan.map((r) => r.sku).join(", ") : rowAsal.sku,
     skuBaru: rowAsal.sku,
-    qtyLama: tujuanTerisi ? rowTujuan!.qtyPcs : rowAsal.qtyPcs,
+    qtyLama: tujuanTerisi ? filledTujuan[0].qtyPcs : rowAsal.qtyPcs,
     qtyBaru: rowAsal.qtyPcs,
   });
 
   return {
     needsConfirmation: false,
-    action: "PINDAH" as const,
+    action: aksi,
     lokasiAsal,
     lokasiTujuan,
     message: `Berhasil dipindah dari ${lokasiAsal} ke ${lokasiTujuan}`,
@@ -316,12 +469,19 @@ export async function ubahQty(input: {
   zone: string;
   row: string;
   binloc: string;
+  sku?: string;
   qtyPcs: string;
   expectedQty?: string;
   username?: string;
 }) {
   const rows = await readFreshMonitoring();
-  const existing = findByLokasi(rows, input.zone, input.row, input.binloc);
+  const existing = findTargetFilledRow(
+    rows,
+    input.zone,
+    input.row,
+    input.binloc,
+    input.sku
+  );
   const lokasi = formatLokasi(input.zone, input.row, input.binloc);
 
   if (!existing || !existing.sku) {
@@ -356,7 +516,7 @@ export async function ubahQty(input: {
   return {
     lokasi,
     qtyPcs: input.qtyPcs.trim(),
-    message: `Qty binloc ${lokasi} diubah menjadi ${input.qtyPcs.trim()}`,
+    message: `Qty ${existing.sku} di ${lokasi} diubah menjadi ${input.qtyPcs.trim()}`,
   };
 }
 
@@ -368,11 +528,18 @@ export async function kosongkanBinloc(input: {
   zone: string;
   row: string;
   binloc: string;
+  sku?: string;
   expectedSku?: string;
   username?: string;
 }) {
   const rows = await readFreshMonitoring();
-  const existing = findByLokasi(rows, input.zone, input.row, input.binloc);
+  const existing = findTargetFilledRow(
+    rows,
+    input.zone,
+    input.row,
+    input.binloc,
+    input.sku
+  );
   const lokasi = formatLokasi(input.zone, input.row, input.binloc);
 
   if (!existing || !existing.sku) {
@@ -399,7 +566,7 @@ export async function kosongkanBinloc(input: {
 
   return {
     lokasi,
-    message: `Binloc ${lokasi} berhasil dikosongkan`,
+    message: `SKU ${existing.sku} di ${lokasi} berhasil dikosongkan`,
   };
 }
 

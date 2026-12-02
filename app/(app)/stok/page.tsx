@@ -103,6 +103,7 @@ export default function StokPage() {
           zone: qtyTarget.zone,
           row: qtyTarget.row,
           binloc: qtyTarget.binloc,
+          sku: qtyTarget.sku,
           qtyPcs: newQty.trim(),
           expectedQty: qtyTarget.qtyPcs,
         }),
@@ -130,6 +131,7 @@ export default function StokPage() {
           zone: clearTarget.zone,
           row: clearTarget.row,
           binloc: clearTarget.binloc,
+          sku: clearTarget.sku,
           expectedSku: clearTarget.sku,
         }),
       });
@@ -266,7 +268,7 @@ export default function StokPage() {
               {isFilled && (
                 <>
                   <Link
-                    href={`/pindah?asal=${encodeURIComponent(item.lokasi)}`}
+                    href={`/pindah?asal=${encodeURIComponent(item.lokasi)}&sku=${encodeURIComponent(item.sku)}`}
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border border-line text-ink hover:bg-brand-50"
                     title="Pindah ke binloc lain"
                   >
@@ -525,7 +527,7 @@ export default function StokPage() {
                       {isFilled && (
                         <>
                           <Link
-                            href={`/pindah?asal=${encodeURIComponent(item.lokasi)}`}
+                            href={`/pindah?asal=${encodeURIComponent(item.lokasi)}&sku=${encodeURIComponent(item.sku)}`}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-line text-ink hover:bg-brand-50"
                           >
                             <ArrowRightLeft className="h-3.5 w-3.5" />

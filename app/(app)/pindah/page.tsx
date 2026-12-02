@@ -4,7 +4,6 @@ import React, { Suspense, useCallback, useEffect, useMemo, useState } from "reac
 import { useSearchParams } from "next/navigation";
 import { ArrowRightLeft, ArrowRight, Loader2, MapPin } from "lucide-react";
 import { toast } from "sonner";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
 
 interface StokItem {
   zone: string;
@@ -21,10 +20,11 @@ interface StokItem {
 function PindahContent() {
   const searchParams = useSearchParams();
   const initialAsal = searchParams.get("asal") || "";
+  const initialSku = searchParams.get("sku") || "";
 
   const [rows, setRows] = useState<StokItem[]>([]);
   const [loadingRows, setLoadingRows] = useState(true);
-  const [selectedAsalLokasi, setSelectedAsalLokasi] = useState(initialAsal);
+  const [selectedAsalKey, setSelectedAsalKey] = useState("");
 
   // Tujuan (input bebas)
   const [tujuanZone, setTujuanZone] = useState("");
@@ -61,9 +61,21 @@ function PindahContent() {
     [rows]
   );
 
+  // Prefill pilihan asal saat data sudah dimuat jika ada query param ?asal=&sku=
+  useEffect(() => {
+    if (!initialAsal || selectedAsalKey || occupiedRows.length === 0) return;
+    const match = initialSku
+      ? occupiedRows.find((r) => r.lokasi === initialAsal && r.sku === initialSku)
+      : occupiedRows.find((r) => r.lokasi === initialAsal);
+    if (match) {
+      setSelectedAsalKey(`${match.lokasi}::${match.sku}`);
+    }
+  }, [initialAsal, initialSku, occupiedRows, selectedAsalKey]);
+
   const asalItem = useMemo(
-    () => occupiedRows.find((r) => r.lokasi === selectedAsalLokasi) || null,
-    [occupiedRows, selectedAsalLokasi]
+    () =>
+      occupiedRows.find((r) => `${r.lokasi}::${r.sku}` === selectedAsalKey) || null,
+    [occupiedRows, selectedAsalKey]
   );
 
   const tujuanLokasiStr =
@@ -76,7 +88,7 @@ function PindahContent() {
     return rows.find((r) => r.lokasi === tujuanLokasiStr) || null;
   }, [rows, tujuanLokasiStr]);
 
-  const submitPindah = async (konfirmasi: boolean) => {
+  const submitPindah = async (tujuanMode: "auto" | "merge" | "replace") => {
     if (!asalItem) {
       toast.error("Pilih binloc asal terlebih dahulu");
       return;
@@ -98,9 +110,11 @@ function PindahContent() {
             row: tujuanRow.trim(),
             binloc: tujuanBinloc.trim(),
           },
-          konfirmasi,
+          sku: asalItem.sku,
+          tujuanMode,
+          konfirmasi: tujuanMode !== "auto",
           expectedAsalSku: asalItem.sku,
-          expectedTujuanSku: konfirmasi ? expectedTujuanSku : undefined,
+          expectedTujuanSku: tujuanMode === "replace" ? expectedTujuanSku : undefined,
         }),
       });
 
@@ -117,7 +131,7 @@ function PindahContent() {
       toast.success(json.message || "Berhasil dipindahkan");
       setConfirmOpen(false);
       setExpectedTujuanSku(undefined);
-      setSelectedAsalLokasi("");
+      setSelectedAsalKey("");
       setTujuanZone("");
       setTujuanRow("");
       setTujuanBinloc("");
@@ -131,7 +145,7 @@ function PindahContent() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    submitPindah(false);
+    submitPindah("auto");
   };
 
   return (
@@ -152,8 +166,8 @@ function PindahContent() {
           </label>
 
           <select
-            value={selectedAsalLokasi}
-            onChange={(e) => setSelectedAsalLokasi(e.target.value)}
+            value={selectedAsalKey}
+            onChange={(e) => setSelectedAsalKey(e.target.value)}
             disabled={loadingRows}
             className="input-field"
             required
@@ -163,11 +177,14 @@ function PindahContent() {
                 ? "Memuat daftar binloc..."
                 : "-- Pilih binloc yang berisi SKU --"}
             </option>
-            {occupiedRows.map((item) => (
-              <option key={item.lokasi} value={item.lokasi}>
-                {item.lokasi} · SKU {item.sku} — {item.name} (Qty {item.qtyPcs || "0"})
-              </option>
-            ))}
+            {occupiedRows.map((item) => {
+              const key = `${item.lokasi}::${item.sku}`;
+              return (
+                <option key={key} value={key}>
+                  {item.lokasi} · SKU {item.sku} — {item.name} (Qty {item.qtyPcs || "0"})
+                </option>
+              );
+            })}
           </select>
         </div>
 
@@ -259,15 +276,41 @@ function PindahContent() {
         </button>
       </form>
 
-      <ConfirmDialog
-        open={confirmOpen}
-        title="Konfirmasi Timpa Binloc Tujuan"
-        description={confirmDesc}
-        confirmLabel="Ya, timpa & pindahkan"
-        loading={submitting}
-        onConfirm={() => submitPindah(true)}
-        onCancel={() => setConfirmOpen(false)}
-      />
+      {confirmOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40">
+          <div className="card w-full max-w-md space-y-4 shadow-xl">
+            <h3 className="text-lg font-bold text-ink">Binloc Tujuan Sudah Terisi</h3>
+            <p className="text-sm text-ink-muted">{confirmDesc}</p>
+            <div className="flex flex-col sm:flex-row justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmOpen(false)}
+                disabled={submitting}
+                className="btn-secondary"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => submitPindah("replace")}
+                disabled={submitting}
+                className="btn-danger"
+              >
+                Timpa (Replace)
+              </button>
+              <button
+                type="button"
+                onClick={() => submitPindah("merge")}
+                disabled={submitting}
+                className="btn-primary gap-2"
+              >
+                {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                Gabung (Multi-SKU)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
