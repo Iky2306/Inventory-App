@@ -132,8 +132,10 @@ function SidebarContent({
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [quickSearch, setQuickSearch] = useState("");
   const router = useRouter();
+  const pathname = usePathname();
   const { data: session, status } = useSession();
 
   const isLoggedIn = status === "authenticated" && Boolean(session);
@@ -168,6 +170,205 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <main className="flex-1 min-w-0 p-4 lg:p-6">
           {children}
         </main>
+      </div>
+    );
+  }
+
+  // Layout khusus role "user": gaya aplikasi mobile dengan Bottom Navigation Bar
+  if (!isAdmin) {
+    const bottomTabs = [
+      { href: "/dashboard", label: "Home", icon: LayoutDashboard },
+      { href: "/stok", label: "Stok", icon: Database },
+      { href: "/input", label: "Input", icon: PackagePlus, primary: true },
+      { href: "/pindah", label: "Pindah", icon: ArrowRightLeft },
+    ];
+
+    const extraMenus = [
+      { href: "/cari", label: "Cari SKU / Barcode", icon: Search },
+      { href: "/layout-gudang", label: "Layout Gudang", icon: MapPin },
+      { href: "/log", label: "Log Aktivitas", icon: ClipboardList },
+    ];
+
+    const isExtraActive = extraMenus.some((m) => pathname === m.href);
+
+    return (
+      <div className="min-h-screen flex flex-col overflow-x-hidden bg-brand-50">
+        {/* Top Header */}
+        <header className="sticky top-0 z-20 bg-white border-b border-line px-3.5 h-14 flex items-center gap-2.5">
+          <Link href="/dashboard" className="shrink-0">
+            <img
+              src="/toko-mama-logo.png"
+              alt="Toko Mama"
+              className="h-7 w-auto object-contain"
+            />
+          </Link>
+
+          <form onSubmit={handleQuickSearch} className="flex-1 min-w-0">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted" />
+              <input
+                type="text"
+                value={quickSearch}
+                onChange={(e) => setQuickSearch(e.target.value)}
+                placeholder="Cari SKU / Barcode..."
+                className="input-field pl-9 py-1.5 text-xs sm:text-sm"
+              />
+            </div>
+          </form>
+
+          <button
+            type="button"
+            onClick={() => setMoreMenuOpen(true)}
+            className="h-8 w-8 rounded-full bg-brand-100 flex items-center justify-center shrink-0"
+            title={displayName}
+          >
+            <span className="text-xs font-bold text-brand-700">{initial}</span>
+          </button>
+        </header>
+
+        {/* Page Content */}
+        <main className="flex-1 min-w-0 p-3.5 sm:p-5 pb-24 max-w-3xl w-full mx-auto">
+          {children}
+        </main>
+
+        {/* Bottom Sheet Menu Lainnya */}
+        {moreMenuOpen && (
+          <div className="fixed inset-0 z-40">
+            <div
+              className="fixed inset-0 bg-black/35"
+              onClick={() => setMoreMenuOpen(false)}
+            />
+            <div className="fixed bottom-0 inset-x-0 z-50 bg-white rounded-t-3xl border-t border-line shadow-2xl p-4 pb-6 max-w-lg mx-auto space-y-3">
+              <div className="flex items-center justify-between pb-2 border-b border-line">
+                <div className="flex items-center gap-2.5">
+                  <div className="h-9 w-9 rounded-full bg-brand-100 flex items-center justify-center">
+                    <span className="text-sm font-bold text-brand-700">{initial}</span>
+                  </div>
+                  <div>
+                    <p className="text-sm font-bold text-ink leading-tight">{displayName}</p>
+                    <p className="text-[10px] uppercase font-bold text-brand-700">
+                      {session?.user?.role || "user"} · DC ARGO PANTES
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMoreMenuOpen(false)}
+                  className="p-1.5 rounded-xl hover:bg-brand-50 text-ink-muted"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 gap-1.5">
+                {extraMenus.map((item) => {
+                  const active = pathname === item.href;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => setMoreMenuOpen(false)}
+                      className={cn(
+                        "flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-colors",
+                        active
+                          ? "bg-brand-100 text-brand-700"
+                          : "text-ink hover:bg-brand-50"
+                      )}
+                    >
+                      <item.icon className="h-5 w-5 shrink-0 text-brand-700" />
+                      {item.label}
+                    </Link>
+                  );
+                })}
+              </div>
+
+              <div className="pt-2 border-t border-line">
+                <button
+                  type="button"
+                  onClick={() => signOut({ callbackUrl: "/login" })}
+                  className="flex items-center justify-center gap-2 w-full py-2.5 rounded-xl text-sm font-semibold text-red-600 bg-red-50 hover:bg-red-100 transition-colors"
+                >
+                  <LogOut className="h-4 w-4" />
+                  Keluar
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Fixed Bottom Navigation */}
+        <nav className="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-line">
+          <div className="max-w-lg mx-auto h-16 grid grid-cols-5 items-center px-1">
+            {bottomTabs.map((tab) => {
+              const active = pathname === tab.href;
+              if (tab.primary) {
+                return (
+                  <Link
+                    key={tab.href}
+                    href={tab.href}
+                    className="flex flex-col items-center justify-center -mt-3"
+                  >
+                    <div
+                      className={cn(
+                        "h-11 w-11 rounded-2xl flex items-center justify-center shadow-md transition-transform active:scale-95",
+                        active
+                          ? "bg-brand-700 text-white ring-2 ring-brand-500/40"
+                          : "bg-brand-700 text-white"
+                      )}
+                    >
+                      <tab.icon className="h-5 w-5" />
+                    </div>
+                    <span
+                      className={cn(
+                        "text-[10px] mt-0.5 leading-none",
+                        active ? "font-bold text-brand-700" : "font-medium text-ink-muted"
+                      )}
+                    >
+                      {tab.label}
+                    </span>
+                  </Link>
+                );
+              }
+
+              return (
+                <Link
+                  key={tab.href}
+                  href={tab.href}
+                  className={cn(
+                    "flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl transition-colors",
+                    active ? "text-brand-700" : "text-ink-muted hover:text-ink"
+                  )}
+                >
+                  <tab.icon className={cn("h-5 w-5", active && "stroke-[2.5]")} />
+                  <span className={cn("text-[10px] leading-none", active ? "font-bold" : "font-medium")}>
+                    {tab.label}
+                  </span>
+                </Link>
+              );
+            })}
+
+            <button
+              type="button"
+              onClick={() => setMoreMenuOpen(true)}
+              className={cn(
+                "flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl transition-colors",
+                isExtraActive || moreMenuOpen
+                  ? "text-brand-700"
+                  : "text-ink-muted hover:text-ink"
+              )}
+            >
+              <Menu className="h-5 w-5" />
+              <span
+                className={cn(
+                  "text-[10px] leading-none",
+                  isExtraActive || moreMenuOpen ? "font-bold" : "font-medium"
+                )}
+              >
+                Menu
+              </span>
+            </button>
+          </div>
+        </nav>
       </div>
     );
   }
