@@ -13,7 +13,7 @@ export const isiBinlocSchema = lokasiSchema.extend({
   barcode: z.string().trim().max(100).optional().default(""),
   sku: z.string().trim().min(1, "SKU wajib diisi").max(100),
   name: z.string().trim().min(1, "Nama barang wajib diisi").max(250),
-  subCategory: z.string().trim().max(150).optional().default(""),
+  department: z.string().trim().max(150).optional().default(""),
   qtyPcs: z
     .string()
     .trim()

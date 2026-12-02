@@ -35,7 +35,7 @@ export async function GET(req: NextRequest) {
         (item.barcode.toLowerCase().includes(q) ||
           item.sku.toLowerCase().includes(q) ||
           item.name.toLowerCase().includes(q) ||
-          item.subcategory.toLowerCase().includes(q))
+          item.department.toLowerCase().includes(q))
     );
 
     const combined = [...exactMatches, ...partialMatches];

@@ -3,7 +3,8 @@
 import React, { useState } from "react";
 import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
-import { Loader2, AlertCircle } from "lucide-react";
+import Link from "next/link";
+import { Loader2, AlertCircle, Search } from "lucide-react";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -105,6 +106,19 @@ export default function LoginPage() {
             Masuk
           </button>
         </form>
+
+        <div className="mt-5 pt-4 border-t border-line text-center space-y-2">
+          <p className="text-xs text-ink-muted">
+            Cuma mau cek posisi barang?
+          </p>
+          <Link
+            href="/cari"
+            className="btn-secondary w-full h-11 text-sm gap-2"
+          >
+            <Search className="h-4 w-4" />
+            Cari Lokasi SKU
+          </Link>
+        </div>
       </div>
     </div>
   );

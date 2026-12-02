@@ -39,7 +39,7 @@ export async function GET(req: NextRequest) {
     } else {
       const rows = await readMonitoring();
       lines = [
-        ["Zone", "Row", "Bin Loc", "Barcode", "Sku", "Name", "SubCategory", "Qty Pcs", "Status"]
+        ["Zone", "Row", "Bin Loc", "Ganjil/Genap", "Barcode", "Sku", "Name", "Department", "Qty Pcs", "Status"]
           .map(csvCell)
           .join(","),
         ...rows.map((r) =>
@@ -47,10 +47,11 @@ export async function GET(req: NextRequest) {
             r.zone,
             r.row,
             r.binloc,
+            r.ganjilGenap,
             r.barcode,
             r.sku,
             r.name,
-            r.subCategory,
+            r.department,
             r.qtyPcs,
             r.sku ? "Terisi" : "Kosong",
           ]

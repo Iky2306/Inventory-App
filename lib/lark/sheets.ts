@@ -28,15 +28,16 @@ export interface BinlocRow {
   zone: string;
   row: string;
   binloc: string;
+  ganjilGenap: string;
   barcode: string;
   sku: string;
   name: string;
-  subCategory: string;
+  department: string;
   qtyPcs: string;
 }
 
 export interface MasterItem {
-  subcategory: string;
+  department: string;
   barcode: string;
   sku: string;
   name: string;
@@ -72,6 +73,18 @@ function cellStr(val: unknown): string {
   return String(val).trim();
 }
 
+export function getGanjilGenap(binloc: string): "Ganjil" | "Genap" {
+  const num = Number(binloc.trim());
+  if (!Number.isNaN(num)) {
+    return num % 2 === 0 ? "Genap" : "Ganjil";
+  }
+  const match = binloc.trim().match(/(\d+)$/);
+  if (match) {
+    return Number(match[1]) % 2 === 0 ? "Genap" : "Ganjil";
+  }
+  return "Ganjil";
+}
+
 // ============================
 // BACA DATA
 // ============================
@@ -83,21 +96,25 @@ export async function readMonitoring(): Promise<BinlocRow[]> {
   const cached = getCache<BinlocRow[]>(CACHE_KEYS.MONITORING);
   if (cached) return cached;
 
-  const range = `${SHEET_ID_MONITORING}!A3:H10000`;
+  const range = `${SHEET_ID_MONITORING}!A3:I10000`;
   const rows = await readRange(range);
 
   const data: BinlocRow[] = rows
-    .map((row, i) => ({
-      rowIndex: i + 3, // data mulai baris 3
-      zone: cellStr(row[0]),
-      row: cellStr(row[1]),
-      binloc: cellStr(row[2]),
-      barcode: cellStr(row[3]),
-      sku: cellStr(row[4]),
-      name: cellStr(row[5]),
-      subCategory: cellStr(row[6]),
-      qtyPcs: cellStr(row[7]),
-    }))
+    .map((row, i) => {
+      const binloc = cellStr(row[2]);
+      return {
+        rowIndex: i + 3, // data mulai baris 3
+        zone: cellStr(row[0]),
+        row: cellStr(row[1]),
+        binloc,
+        ganjilGenap: cellStr(row[3]) || (binloc ? getGanjilGenap(binloc) : ""),
+        barcode: cellStr(row[4]),
+        sku: cellStr(row[5]),
+        name: cellStr(row[6]),
+        department: cellStr(row[7]),
+        qtyPcs: cellStr(row[8]),
+      };
+    })
     .filter((r) => r.zone && r.row && r.binloc); // abaikan baris kosong
 
   setCache(CACHE_KEYS.MONITORING, data, CACHE_TTL.MONITORING);
@@ -111,15 +128,15 @@ export async function readMaster(): Promise<MasterItem[]> {
   const cached = getCache<MasterItem[]>(CACHE_KEYS.MASTER);
   if (cached) return cached;
 
-  const range = `${SHEET_ID_MASTER}!D2:G5000`;
+  const range = `${SHEET_ID_MASTER}!B2:G5000`;
   const rows = await readRange(range, MASTER_SPREADSHEET_TOKEN);
 
   const data: MasterItem[] = rows
     .map((row) => ({
-      subcategory: cellStr(row[0]),
-      barcode: cellStr(row[1]),
-      sku: cellStr(row[2]),
-      name: cellStr(row[3]),
+      department: cellStr(row[0]),
+      barcode: cellStr(row[3]),
+      sku: cellStr(row[4]),
+      name: cellStr(row[5]),
     }))
     .filter((r) => r.barcode || r.sku); // abaikan baris kosong
 
@@ -224,22 +241,31 @@ export async function readLogs(): Promise<LogRow[]> {
 // ============================
 
 /**
- * Tulis data ke baris tertentu di DB_Monitoring (kolom D:H)
+ * Tulis data ke baris tertentu di DB_Monitoring (kolom D:I)
  */
 export async function writeMonitoringRow(
   rowIndex: number,
-  data: { barcode: string; sku: string; name: string; subCategory: string; qtyPcs: string }
+  data: {
+    ganjilGenap: string;
+    barcode: string;
+    sku: string;
+    name: string;
+    department: string;
+    qtyPcs: string;
+  }
 ): Promise<void> {
-  const range = `${SHEET_ID_MONITORING}!D${rowIndex}:H${rowIndex}`;
-  await writeRange(range, [[data.barcode, data.sku, data.name, data.subCategory, data.qtyPcs]]);
+  const range = `${SHEET_ID_MONITORING}!D${rowIndex}:I${rowIndex}`;
+  await writeRange(range, [
+    [data.ganjilGenap, data.barcode, data.sku, data.name, data.department, data.qtyPcs],
+  ]);
   invalidateCache(CACHE_KEYS.MONITORING);
 }
 
 /**
- * Kosongkan kolom D:H di baris tertentu
+ * Kosongkan kolom E:I di baris tertentu (Zone, Row, Bin Loc, Ganjil/Genap tetap)
  */
 export async function clearMonitoringRow(rowIndex: number): Promise<void> {
-  const range = `${SHEET_ID_MONITORING}!D${rowIndex}:H${rowIndex}`;
+  const range = `${SHEET_ID_MONITORING}!E${rowIndex}:I${rowIndex}`;
   await writeRange(range, [["", "", "", "", ""]]);
   invalidateCache(CACHE_KEYS.MONITORING);
 }
@@ -251,14 +277,25 @@ export async function appendMonitoringRow(data: {
   zone: string;
   row: string;
   binloc: string;
+  ganjilGenap: string;
   barcode: string;
   sku: string;
   name: string;
-  subCategory: string;
+  department: string;
   qtyPcs: string;
 }): Promise<void> {
-  await appendAfterRow(SHEET_ID_MONITORING, "H", 3, [
-    [data.zone, data.row, data.binloc, data.barcode, data.sku, data.name, data.subCategory, data.qtyPcs],
+  await appendAfterRow(SHEET_ID_MONITORING, "I", 3, [
+    [
+      data.zone,
+      data.row,
+      data.binloc,
+      data.ganjilGenap,
+      data.barcode,
+      data.sku,
+      data.name,
+      data.department,
+      data.qtyPcs,
+    ],
   ]);
   invalidateCache(CACHE_KEYS.MONITORING);
 }

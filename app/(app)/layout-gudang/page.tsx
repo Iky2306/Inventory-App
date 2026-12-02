@@ -21,7 +21,7 @@ interface StokItem {
   barcode: string;
   sku: string;
   name: string;
-  subCategory: string;
+  department: string;
   qtyPcs: string;
   status: "Terisi" | "Kosong";
   sisi: "Ganjil" | "Genap";
@@ -303,7 +303,7 @@ export default function LayoutGudangPage() {
                   <span className="font-mono">{selectedBin.barcode || "—"}</span>
                 </p>
                 <p className="text-xs text-ink-muted">
-                  SubCategory: {selectedBin.subCategory || "—"} · Qty:{" "}
+                  Department: {selectedBin.department || "—"} · Qty:{" "}
                   <span className="font-bold text-brand-700">
                     {selectedBin.qtyPcs || "0"} pcs
                   </span>

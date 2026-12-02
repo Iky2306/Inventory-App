@@ -39,7 +39,7 @@ export async function GET(
         sku: string;
         barcode: string;
         name: string;
-        subcategory: string;
+        department: string;
         inMaster: boolean;
       }
     >();
@@ -51,7 +51,7 @@ export async function GET(
           sku: m.sku,
           barcode: m.barcode,
           name: m.name,
-          subcategory: m.subcategory,
+          department: m.department,
           inMaster: true,
         });
       }
@@ -64,7 +64,7 @@ export async function GET(
           sku: r.sku,
           barcode: r.barcode,
           name: r.name,
-          subcategory: r.subCategory,
+          department: r.department,
           inMaster: false,
         });
       }
@@ -88,7 +88,7 @@ export async function GET(
             sku: m.sku,
             barcode: m.barcode,
             name: m.name,
-            subcategory: m.subcategory,
+            department: m.department,
             inMaster: true,
           });
         }

@@ -38,7 +38,7 @@ interface StokItem {
   barcode: string;
   sku: string;
   name: string;
-  subCategory: string;
+  department: string;
   qtyPcs: string;
   status: "Terisi" | "Kosong";
   sisi: "Ganjil" | "Genap";
@@ -58,7 +58,7 @@ export default function StokPage() {
   const [zoneFilter, setZoneFilter] = useState("ALL");
   const [rowFilter, setRowFilter] = useState("ALL");
   const [sisiFilter, setSisiFilter] = useState("ALL");
-  const [subCatFilter, setSubCatFilter] = useState("ALL");
+  const [deptFilter, setDeptFilter] = useState("ALL");
   const [statusFilter, setStatusFilter] = useState("ALL");
 
   // Modal Ubah Qty & Kosongkan
@@ -162,9 +162,9 @@ export default function StokPage() {
     );
   }, [rows, zoneFilter]);
 
-  const subCategories = useMemo(
+  const departments = useMemo(
     () =>
-      Array.from(new Set(rows.map((r) => r.subCategory).filter(Boolean))).sort(),
+      Array.from(new Set(rows.map((r) => r.department).filter(Boolean))).sort(),
     [rows]
   );
 
@@ -175,15 +175,15 @@ export default function StokPage() {
       if (zoneFilter !== "ALL" && item.zone !== zoneFilter) return false;
       if (rowFilter !== "ALL" && item.row !== rowFilter) return false;
       if (sisiFilter !== "ALL" && item.sisi !== sisiFilter) return false;
-      if (subCatFilter !== "ALL" && item.subCategory !== subCatFilter) return false;
+      if (deptFilter !== "ALL" && item.department !== deptFilter) return false;
       if (statusFilter !== "ALL" && item.status !== statusFilter) return false;
       if (q) {
-        const hay = `${item.lokasi} ${item.barcode} ${item.sku} ${item.name} ${item.subCategory}`.toLowerCase();
+        const hay = `${item.lokasi} ${item.barcode} ${item.sku} ${item.name} ${item.department}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [rows, zoneFilter, rowFilter, sisiFilter, subCatFilter, statusFilter, search]);
+  }, [rows, zoneFilter, rowFilter, sisiFilter, deptFilter, statusFilter, search]);
 
   const columns = useMemo(
     () => [
@@ -226,8 +226,8 @@ export default function StokPage() {
           <span className="font-medium text-ink">{info.getValue() || "—"}</span>
         ),
       }),
-      columnHelper.accessor("subCategory", {
-        header: "SubCategory",
+      columnHelper.accessor("department", {
+        header: "Department",
         cell: (info) => (
           <span className="text-xs text-ink-muted">{info.getValue() || "—"}</span>
         ),
@@ -321,7 +321,7 @@ export default function StokPage() {
     setZoneFilter("ALL");
     setRowFilter("ALL");
     setSisiFilter("ALL");
-    setSubCatFilter("ALL");
+    setDeptFilter("ALL");
     setStatusFilter("ALL");
   };
 
@@ -424,14 +424,14 @@ export default function StokPage() {
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <select
-            value={subCatFilter}
-            onChange={(e) => setSubCatFilter(e.target.value)}
+            value={deptFilter}
+            onChange={(e) => setDeptFilter(e.target.value)}
             className="input-field py-2 text-sm sm:max-w-xs"
           >
-            <option value="ALL">Semua SubCategory</option>
-            {subCategories.map((sc) => (
-              <option key={sc} value={sc}>
-                {sc}
+            <option value="ALL">Semua Department</option>
+            {departments.map((d) => (
+              <option key={d} value={d}>
+                {d}
               </option>
             ))}
           </select>
@@ -440,7 +440,7 @@ export default function StokPage() {
             zoneFilter !== "ALL" ||
             rowFilter !== "ALL" ||
             sisiFilter !== "ALL" ||
-            subCatFilter !== "ALL" ||
+            deptFilter !== "ALL" ||
             statusFilter !== "ALL") && (
             <button
               onClick={resetFilters}
@@ -506,8 +506,8 @@ export default function StokPage() {
                           )}
                           <span>Qty: <strong className="text-brand-700">{item.qtyPcs || "0"}</strong></span>
                         </div>
-                        {item.subCategory && (
-                          <p className="text-[11px] text-ink-muted">{item.subCategory}</p>
+                        {item.department && (
+                          <p className="text-[11px] text-ink-muted">{item.department}</p>
                         )}
                       </div>
                     ) : (

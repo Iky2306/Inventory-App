@@ -134,8 +134,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [quickSearch, setQuickSearch] = useState("");
   const router = useRouter();
-  const { data: session } = useSession();
+  const { data: session, status } = useSession();
 
+  const isLoggedIn = status === "authenticated" && Boolean(session);
   const displayName = session?.user?.nama || session?.user?.username || "User";
   const isAdmin = session?.user?.role === "admin";
   const initial = displayName.charAt(0).toUpperCase();
@@ -146,6 +147,30 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     if (!q) return;
     router.push(`/cari?q=${encodeURIComponent(q)}`);
   };
+
+  if (!isLoggedIn) {
+    return (
+      <div className="min-h-screen flex flex-col overflow-x-hidden">
+        <header className="sticky top-0 z-20 bg-white border-b border-line px-4 lg:px-6 h-16 flex items-center justify-between gap-3">
+          <Link href="/cari" className="flex items-center gap-2.5">
+            <img
+              src="/toko-mama-logo.png"
+              alt="Toko Mama"
+              className="h-8 w-auto object-contain"
+            />
+          </Link>
+
+          <Link href="/login" className="btn-primary py-2 px-3.5 text-xs sm:text-sm shrink-0">
+            Login Staff
+          </Link>
+        </header>
+
+        <main className="flex-1 min-w-0 p-4 lg:p-6">
+          {children}
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex overflow-x-hidden">

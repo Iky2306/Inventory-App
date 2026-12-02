@@ -14,6 +14,7 @@ import {
   appendMonitoringRow,
   BinlocRow,
   clearMonitoringRow,
+  getGanjilGenap,
   readMonitoring,
   writeMonitoringRow,
 } from "@/lib/lark/sheets";
@@ -69,7 +70,7 @@ export interface IsiBinlocInput {
   barcode: string;
   sku: string;
   name: string;
-  subCategory: string;
+  department: string;
   qtyPcs: string;
   konfirmasi?: boolean;
   expectedSku?: string;
@@ -81,6 +82,7 @@ export async function isiBinloc(input: IsiBinlocInput) {
   const existing = findByLokasi(rows, input.zone, input.row, input.binloc);
   const lokasi = formatLokasi(input.zone, input.row, input.binloc);
   const actor = input.username || "system";
+  const ganjilGenap = getGanjilGenap(input.binloc);
 
   // Kasus 1: Baris binloc belum ada -> buat baris baru
   if (!existing) {
@@ -88,10 +90,11 @@ export async function isiBinloc(input: IsiBinlocInput) {
       zone: input.zone.trim(),
       row: input.row.trim(),
       binloc: input.binloc.trim(),
+      ganjilGenap,
       barcode: input.barcode.trim(),
       sku: input.sku.trim(),
       name: input.name.trim(),
-      subCategory: input.subCategory.trim(),
+      department: input.department.trim(),
       qtyPcs: input.qtyPcs.trim() || "0",
     });
 
@@ -122,10 +125,11 @@ export async function isiBinloc(input: IsiBinlocInput) {
     }
 
     await writeMonitoringRow(existing.rowIndex, {
+      ganjilGenap,
       barcode: input.barcode.trim(),
       sku: input.sku.trim(),
       name: input.name.trim(),
-      subCategory: input.subCategory.trim(),
+      department: input.department.trim(),
       qtyPcs: input.qtyPcs.trim() || "0",
     });
 
@@ -170,10 +174,11 @@ export async function isiBinloc(input: IsiBinlocInput) {
   }
 
   await writeMonitoringRow(existing.rowIndex, {
+    ganjilGenap,
     barcode: input.barcode.trim(),
     sku: input.sku.trim(),
     name: input.name.trim(),
-    subCategory: input.subCategory.trim(),
+    department: input.department.trim(),
     qtyPcs: input.qtyPcs.trim() || "0",
   });
 
@@ -255,23 +260,26 @@ export async function pindahBinloc(input: PindahBinlocInput) {
   }
 
   // Urutan tulis aman: tulis tujuan dulu, baru kosongkan asal
+  const tujuanGanjilGenap = getGanjilGenap(input.tujuan.binloc);
   if (!rowTujuan) {
     await appendMonitoringRow({
       zone: input.tujuan.zone.trim(),
       row: input.tujuan.row.trim(),
       binloc: input.tujuan.binloc.trim(),
+      ganjilGenap: tujuanGanjilGenap,
       barcode: rowAsal.barcode,
       sku: rowAsal.sku,
       name: rowAsal.name,
-      subCategory: rowAsal.subCategory,
+      department: rowAsal.department,
       qtyPcs: rowAsal.qtyPcs,
     });
   } else {
     await writeMonitoringRow(rowTujuan.rowIndex, {
+      ganjilGenap: tujuanGanjilGenap,
       barcode: rowAsal.barcode,
       sku: rowAsal.sku,
       name: rowAsal.name,
-      subCategory: rowAsal.subCategory,
+      department: rowAsal.department,
       qtyPcs: rowAsal.qtyPcs,
     });
   }
@@ -325,10 +333,11 @@ export async function ubahQty(input: {
   }
 
   await writeMonitoringRow(existing.rowIndex, {
+    ganjilGenap: getGanjilGenap(existing.binloc),
     barcode: existing.barcode,
     sku: existing.sku,
     name: existing.name,
-    subCategory: existing.subCategory,
+    department: existing.department,
     qtyPcs: input.qtyPcs.trim(),
   });
 

@@ -12,7 +12,7 @@ const importSchema = z.object({
         barcode: z.string().trim().optional().default(""),
         sku: z.string().trim().min(1),
         name: z.string().trim().min(1),
-        subCategory: z.string().trim().optional().default(""),
+        department: z.string().trim().optional().default(""),
         qtyPcs: z.string().trim().optional().default("0"),
       })
     )

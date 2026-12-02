@@ -1,12 +1,10 @@
 "use client";
 
-import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   PackagePlus,
   Search,
-  CheckCircle2,
-  AlertTriangle,
   Loader2,
   MapPin,
 } from "lucide-react";
@@ -14,23 +12,10 @@ import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 
 interface MasterItem {
-  subcategory: string;
+  department: string;
   barcode: string;
   sku: string;
   name: string;
-}
-
-interface ExistingBinloc {
-  zone: string;
-  row: string;
-  binloc: string;
-  lokasi: string;
-  barcode: string;
-  sku: string;
-  name: string;
-  subCategory: string;
-  qtyPcs: string;
-  status: "Terisi" | "Kosong";
 }
 
 function InputBinlocContent() {
@@ -46,16 +31,13 @@ function InputBinlocContent() {
   const [barcode, setBarcode] = useState("");
   const [sku, setSku] = useState(searchParams.get("sku") || "");
   const [name, setName] = useState("");
-  const [subCategory, setSubCategory] = useState("");
+  const [department, setDepartment] = useState("");
   const [qtyPcs, setQtyPcs] = useState("1");
 
   // MasterIN suggestions
   const [suggestions, setSuggestions] = useState<MasterItem[]>([]);
   const [searchingMaster, setSearchingMaster] = useState(false);
   const [notInMaster, setNotInMaster] = useState(false);
-
-  // Existing binlocs cache untuk info live lokasi
-  const [existingRows, setExistingRows] = useState<ExistingBinloc[]>([]);
 
   // Submit & ConfirmDialog
   const [submitting, setSubmitting] = useState(false);
@@ -67,38 +49,11 @@ function InputBinlocContent() {
 
   const scanRef = useRef<HTMLInputElement>(null);
 
-  const loadExistingStok = useCallback(async () => {
-    try {
-      const res = await fetch("/api/stok");
-      const json = await res.json();
-      if (res.ok) setExistingRows(json.data || []);
-    } catch {
-      // Abaikan jika gagal memuat pratinjau lokasi
-    }
-  }, []);
-
-  useEffect(() => {
-    loadExistingStok();
-  }, [loadExistingStok]);
-
-  // Cek apakah lokasi yang diketik sudah ada di sheet
-  const currentLokasiInfo = useMemo(() => {
-    const z = zone.trim();
-    const r = row.trim();
-    const b = binloc.trim();
-    if (!z || !r || !b) return null;
-    return (
-      existingRows.find(
-        (item) => item.zone === z && item.row === r && item.binloc === b
-      ) || null
-    );
-  }, [existingRows, zone, row, binloc]);
-
   const applyMasterItem = useCallback((item: MasterItem) => {
     setBarcode(item.barcode);
     setSku(item.sku);
     setName(item.name);
-    setSubCategory(item.subcategory);
+    setDepartment(item.department);
     setSuggestions([]);
     setNotInMaster(false);
   }, []);
@@ -167,7 +122,7 @@ function InputBinlocContent() {
           barcode: barcode.trim(),
           sku: sku.trim(),
           name: name.trim(),
-          subCategory: subCategory.trim(),
+          department: department.trim(),
           qtyPcs: qtyPcs.trim() || "0",
           konfirmasi,
           expectedSku: konfirmasi ? expectedExistingSku : undefined,
@@ -194,11 +149,10 @@ function InputBinlocContent() {
       setBarcode("");
       setSku("");
       setName("");
-      setSubCategory("");
+      setDepartment("");
       setQtyPcs("1");
       setSuggestions([]);
       setNotInMaster(false);
-      await loadExistingStok();
       scanRef.current?.focus();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Terjadi kesalahan");
@@ -270,42 +224,6 @@ function InputBinlocContent() {
               />
             </div>
           </div>
-
-          {/* Info status lokasi saat ini */}
-          {zone.trim() && row.trim() && binloc.trim() && (
-            <div
-              className={`rounded-xl p-3 text-xs flex items-start gap-2 border ${
-                currentLokasiInfo?.status === "Terisi"
-                  ? "bg-amber-50 border-amber-300 text-amber-900"
-                  : "bg-brand-50 border-line text-brand-700"
-              }`}
-            >
-              {currentLokasiInfo?.status === "Terisi" ? (
-                <>
-                  <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-bold">
-                      Binloc {currentLokasiInfo.lokasi} saat ini TERISI:
-                    </p>
-                    <p>
-                      SKU {currentLokasiInfo.sku} — {currentLokasiInfo.name} (Qty{" "}
-                      {currentLokasiInfo.qtyPcs || "0"}). Menyimpan akan
-                      menampilkan konfirmasi replace.
-                    </p>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
-                  <span>
-                    {currentLokasiInfo
-                      ? `Binloc ${currentLokasiInfo.lokasi} tersedia (Kosong).`
-                      : `Binloc ${zone.trim()}-${row.trim()}-${binloc.trim()} belum ada di sheet — akan dibuat baris baru otomatis.`}
-                  </span>
-                </>
-              )}
-            </div>
-          )}
         </div>
 
         {/* Bagian 2: Scan / Cari Produk dari MasterIN */}
@@ -357,7 +275,7 @@ function InputBinlocContent() {
                 >
                   <p className="text-sm font-bold text-ink">{item.name}</p>
                   <p className="text-xs text-ink-muted">
-                    SKU: {item.sku} · Barcode: {item.barcode} · {item.subcategory}
+                    SKU: {item.sku} · Barcode: {item.barcode} · {item.department}
                   </p>
                 </button>
               ))}
@@ -418,13 +336,13 @@ function InputBinlocContent() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-ink-muted mb-1">
-                SubCategory
+                Department
               </label>
               <input
                 type="text"
-                value={subCategory}
-                onChange={(e) => setSubCategory(e.target.value)}
-                placeholder="Subkategori"
+                value={department}
+                onChange={(e) => setDepartment(e.target.value)}
+                placeholder="Department"
                 className="input-field text-sm"
               />
             </div>
@@ -454,7 +372,7 @@ function InputBinlocContent() {
           ) : (
             <PackagePlus className="h-5 w-5" />
           )}
-          Simpan ke Binloc
+          Simpan
         </button>
       </form>
 

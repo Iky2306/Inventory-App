@@ -7,7 +7,13 @@ export default auth((req) => {
   const role = req.auth?.user?.role;
 
   // Halaman publik
-  if (pathname.startsWith("/login") || pathname.startsWith("/api/auth")) {
+  if (
+    pathname.startsWith("/login") ||
+    pathname.startsWith("/api/auth") ||
+    pathname === "/cari" ||
+    pathname.startsWith("/cari/") ||
+    pathname.startsWith("/api/sku/")
+  ) {
     if (pathname.startsWith("/login") && isLoggedIn) {
       return NextResponse.redirect(new URL("/dashboard", req.url));
     }

@@ -11,7 +11,7 @@ interface ImportRow {
   barcode: string;
   sku: string;
   name: string;
-  subCategory: string;
+  department: string;
   qtyPcs: string;
 }
 
@@ -47,11 +47,11 @@ export default function AdminImportExportPage() {
         zone: cols[0] || "",
         row: cols[1] || "",
         binloc: cols[2] || "",
-        barcode: cols[3] || "",
-        sku: cols[4] || "",
-        name: cols[5] || "",
-        subCategory: cols[6] || "",
-        qtyPcs: cols[7] || "0",
+        barcode: cols[4] || "",
+        sku: cols[5] || "",
+        name: cols[6] || "",
+        department: cols[7] || "",
+        qtyPcs: cols[8] || "0",
       });
     }
 
@@ -115,8 +115,8 @@ export default function AdminImportExportPage() {
         </h3>
 
         <p className="text-xs text-ink-muted">
-          Format kolom CSV (urutan A–H):{" "}
-          <code>Zone, Row, Bin Loc, Barcode, Sku, Name, SubCategory, Qty Pcs</code>
+          Format kolom CSV (urutan A–I, kolom Ganjil/Genap diisi otomatis):{" "}
+          <code>Zone, Row, Bin Loc, Ganjil/Genap, Barcode, Sku, Name, Department, Qty Pcs</code>
         </p>
 
         <input
