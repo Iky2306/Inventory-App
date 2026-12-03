@@ -101,21 +101,25 @@ export async function readMonitoring(): Promise<BinlocRow[]> {
 
   const data: BinlocRow[] = rows
     .map((row, i) => {
+      const zone = cellStr(row[0]);
+      const rowVal = cellStr(row[1]);
       const binloc = cellStr(row[2]);
+      const barcode = cellStr(row[4]);
+      const sku = cellStr(row[5]);
       return {
         rowIndex: i + 3, // data mulai baris 3
-        zone: cellStr(row[0]),
-        row: cellStr(row[1]),
+        zone,
+        row: rowVal,
         binloc,
         ganjilGenap: cellStr(row[3]) || (binloc ? getGanjilGenap(binloc) : ""),
-        barcode: cellStr(row[4]),
-        sku: cellStr(row[5]),
+        barcode,
+        sku,
         name: cellStr(row[6]),
         department: cellStr(row[7]),
         qtyPcs: cellStr(row[8]),
       };
     })
-    .filter((r) => r.zone && r.row && r.binloc); // abaikan baris kosong
+    .filter((r) => (r.zone && r.row && r.binloc) || Boolean(r.sku) || Boolean(r.barcode)); // abaikan baris benar-benar kosong
 
   setCache(CACHE_KEYS.MONITORING, data, CACHE_TTL.MONITORING);
   return data;
@@ -262,11 +266,53 @@ export async function writeMonitoringRow(
 }
 
 /**
- * Kosongkan kolom E:I di baris tertentu (Zone, Row, Bin Loc, Ganjil/Genap tetap)
+ * Tulis seluruh kolom A:I di baris tertentu (termasuk Zone, Row, Bin Loc, Ganjil/Genap)
  */
-export async function clearMonitoringRow(rowIndex: number): Promise<void> {
-  const range = `${SHEET_ID_MONITORING}!E${rowIndex}:I${rowIndex}`;
-  await writeRange(range, [["", "", "", "", ""]]);
+export async function writeFullMonitoringRow(
+  rowIndex: number,
+  data: {
+    zone: string;
+    row: string;
+    binloc: string;
+    ganjilGenap: string;
+    barcode: string;
+    sku: string;
+    name: string;
+    department: string;
+    qtyPcs: string;
+  }
+): Promise<void> {
+  const range = `${SHEET_ID_MONITORING}!A${rowIndex}:I${rowIndex}`;
+  await writeRange(range, [
+    [
+      data.zone,
+      data.row,
+      data.binloc,
+      data.ganjilGenap,
+      data.barcode,
+      data.sku,
+      data.name,
+      data.department,
+      data.qtyPcs,
+    ],
+  ]);
+  invalidateCache(CACHE_KEYS.MONITORING);
+}
+
+/**
+ * Kosongkan kolom E:I di baris tertentu (atau A:I jika clearLocation = true)
+ */
+export async function clearMonitoringRow(
+  rowIndex: number,
+  clearLocation = false
+): Promise<void> {
+  if (clearLocation) {
+    const range = `${SHEET_ID_MONITORING}!A${rowIndex}:I${rowIndex}`;
+    await writeRange(range, [["", "", "", "", "", "", "", "", ""]]);
+  } else {
+    const range = `${SHEET_ID_MONITORING}!E${rowIndex}:I${rowIndex}`;
+    await writeRange(range, [["", "", "", "", ""]]);
+  }
   invalidateCache(CACHE_KEYS.MONITORING);
 }
 

@@ -9,6 +9,8 @@ import { toast } from "sonner";
 import { StatusBadge } from "@/components/StatusBadge";
 
 interface SkuLocation {
+  rowIndex?: number;
+  isPending?: boolean;
   lokasi: string;
   zone: string;
   row: string;
@@ -137,8 +139,8 @@ function CariSkuContent() {
             item.statusType === "unassigned"
               ? "Belum Ada Binloc"
               : item.statusType === "multiple"
-              ? `Tersedia · ${item.locations.length} Lokasi`
-              : "Tersedia";
+                ? `Tersedia · ${item.locations.length} Lokasi`
+                : "Tersedia";
 
           return (
             <div key={`${item.sku}-${idx}`} className="card p-4 sm:p-5 space-y-4">
@@ -157,8 +159,8 @@ function CariSkuContent() {
                       item.statusType === "unassigned"
                         ? "tanpa-binloc"
                         : item.statusType === "multiple"
-                        ? "multi"
-                        : "terisi"
+                          ? "multi"
+                          : "terisi"
                     }
                     label={statusLabel}
                   />
@@ -197,9 +199,9 @@ function CariSkuContent() {
                   </div>
 
                   <div className="divide-y divide-line rounded-xl border border-line bg-brand-50/50 overflow-hidden">
-                    {item.locations.map((loc) => (
+                    {item.locations.map((loc, locIdx) => (
                       <div
-                        key={loc.lokasi}
+                        key={`${loc.lokasi}-${locIdx}`}
                         className="flex items-center justify-between gap-3 p-3 bg-white/80"
                       >
                         <div className="flex items-center gap-3 min-w-0">
@@ -211,13 +213,19 @@ function CariSkuContent() {
                               <span className="font-mono text-sm sm:text-base font-extrabold text-ink tracking-wide">
                                 {loc.lokasi}
                               </span>
-                              <StatusBadge
-                                variant={loc.sisi === "Ganjil" ? "ganjil" : "genap"}
-                                label={loc.sisi}
-                              />
+                              {loc.isPending ? (
+                                <StatusBadge variant="tanpa-binloc" label="Pending Putaway" />
+                              ) : (
+                                <StatusBadge
+                                  variant={loc.sisi === "Ganjil" ? "ganjil" : "genap"}
+                                  label={loc.sisi}
+                                />
+                              )}
                             </div>
                             <p className="text-xs text-ink-muted mt-0.5">
-                              Zone {loc.zone} · Row {loc.row} · Bin {loc.binloc}
+                              {loc.isPending
+                                ? `${loc.zone ? `Zone ${loc.zone}` : "Belum ada Zone"} · Row & Bin Loc belum diisi`
+                                : `Zone ${loc.zone} · Row ${loc.row} · Bin ${loc.binloc}`}
                             </p>
                           </div>
                         </div>
@@ -233,13 +241,23 @@ function CariSkuContent() {
                           </div>
 
                           {isLoggedIn && (
-                            <Link
-                              href={`/pindah?asal=${encodeURIComponent(loc.lokasi)}`}
-                              className="btn-secondary px-2.5 py-1.5 text-xs gap-1"
-                            >
-                              <ArrowRightLeft className="h-3.5 w-3.5" />
-                              Pindah
-                            </Link>
+                            loc.isPending ? (
+                              <Link
+                                href={`/input?rowIndex=${loc.rowIndex || ""}&zone=${encodeURIComponent(loc.zone)}&barcode=${encodeURIComponent(item.barcode)}&sku=${encodeURIComponent(item.sku)}&name=${encodeURIComponent(item.name)}&department=${encodeURIComponent(item.department)}&qty=${encodeURIComponent(loc.qtyPcs)}`}
+                                className="btn-primary px-2.5 py-1.5 text-xs gap-1"
+                              >
+                                <PackagePlus className="h-3.5 w-3.5" />
+                                Tempatkan
+                              </Link>
+                            ) : (
+                              <Link
+                                href={`/pindah?asal=${encodeURIComponent(loc.lokasi)}&sku=${encodeURIComponent(item.sku)}`}
+                                className="btn-secondary px-2.5 py-1.5 text-xs gap-1"
+                              >
+                                <ArrowRightLeft className="h-3.5 w-3.5" />
+                                Pindah
+                              </Link>
+                            )
                           )}
                         </div>
                       </div>

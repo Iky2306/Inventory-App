@@ -103,20 +103,32 @@ export async function GET(
             (item.sku && r.sku === item.sku) ||
             (item.barcode && r.barcode === item.barcode)
         )
-        .map((r) => ({
-          lokasi: `${r.zone}-${r.row}-${r.binloc}`,
-          zone: r.zone,
-          row: r.row,
-          binloc: r.binloc,
-          qtyPcs: r.qtyPcs,
-          sisi: Number(r.binloc) % 2 === 0 ? "Genap" : "Ganjil",
-        }));
+        .map((r) => {
+          const isPending = !r.zone || !r.row || !r.binloc;
+          return {
+            rowIndex: r.rowIndex,
+            isPending,
+            lokasi: isPending
+              ? r.zone
+                ? `Zone ${r.zone} (Pending)`
+                : "Belum Ada Binloc"
+              : `${r.zone}-${r.row}-${r.binloc}`,
+            zone: r.zone,
+            row: r.row,
+            binloc: r.binloc,
+            qtyPcs: r.qtyPcs,
+            sisi: isPending ? "-" : Number(r.binloc) % 2 === 0 ? "Genap" : "Ganjil",
+          };
+        });
 
+      const placedLocations = locations.filter((l) => !l.isPending);
       let status = "Tanpa binloc";
-      if (locations.length === 1) {
-        status = `Di binloc ${locations[0].lokasi}`;
-      } else if (locations.length > 1) {
-        status = `Di ${locations.length} binloc`;
+      if (placedLocations.length === 1) {
+        status = `Di binloc ${placedLocations[0].lokasi}`;
+      } else if (placedLocations.length > 1) {
+        status = `Di ${placedLocations.length} binloc`;
+      } else if (locations.length > 0) {
+        status = "Pending Putaway";
       }
 
       return {
@@ -125,9 +137,11 @@ export async function GET(
         statusType:
           locations.length === 0
             ? "unassigned"
-            : locations.length === 1
+            : placedLocations.length > 1
+            ? "multiple"
+            : placedLocations.length === 1
             ? "single"
-            : "multiple",
+            : "unassigned",
         locations,
       };
     });

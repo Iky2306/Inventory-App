@@ -100,6 +100,7 @@ export default function LogPage() {
         >
           <option value="ALL">Semua Aksi</option>
           <option value="ISI">ISI</option>
+          <option value="PENDING">PENDING</option>
           <option value="GABUNG">GABUNG</option>
           <option value="REPLACE">REPLACE</option>
           <option value="PINDAH">PINDAH</option>

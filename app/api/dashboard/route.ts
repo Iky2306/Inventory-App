@@ -20,12 +20,13 @@ export async function GET(req: NextRequest) {
       process.env.LARK_SHEET_ID_LOG ? readLogs() : Promise.resolve([]),
     ]);
 
-    // Kelompokkan per lokasi fisik unik agar multi-SKU di 1 binloc tetap dihitung 1 pallet
+    // Kelompokkan per lokasi fisik unik (hanya yang memiliki Zone, Row, Bin Loc lengkap)
     const locationStatusMap = new Map<
       string,
       { zone: string; row: string; filled: boolean }
     >();
     for (const r of monitoring) {
+      if (!r.zone || !r.row || !r.binloc) continue;
       const locKey = `${r.zone}-${r.row}-${r.binloc}`;
       const prev = locationStatusMap.get(locKey);
       if (!prev) {

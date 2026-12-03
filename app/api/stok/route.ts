@@ -16,14 +16,20 @@ export async function GET(req: NextRequest) {
 
     const data = await readMonitoring();
 
-    // Cek lokasi yang punya minimal 1 baris terisi agar baris kosong sisa tidak jadi "hantu"
+    // Pisahkan item ber-binloc lengkap vs item Pending (Row/Bin Loc belum diisi)
     const filledLocations = new Set<string>();
     for (const row of data) {
-      if (row.sku) filledLocations.add(`${row.zone}-${row.row}-${row.binloc}`);
+      if (row.zone && row.row && row.binloc && row.sku) {
+        filledLocations.add(`${row.zone}-${row.row}-${row.binloc}`);
+      }
     }
 
     const seenEmptyLocations = new Set<string>();
     const cleanData = data.filter((row) => {
+      const isPending = !row.zone || !row.row || !row.binloc;
+      if (isPending) {
+        return Boolean(row.sku || row.barcode);
+      }
       const loc = `${row.zone}-${row.row}-${row.binloc}`;
       if (row.sku) return true;
       if (filledLocations.has(loc)) return false;
@@ -32,10 +38,10 @@ export async function GET(req: NextRequest) {
       return true;
     });
 
-    // Deteksi duplikat (Lokasi + SKU) pada baris terisi
+    // Deteksi duplikat (Lokasi + SKU) pada baris terisi yang sudah memiliki binloc lengkap
     const keyCounts = new Map<string, number>();
     for (const row of cleanData) {
-      if (!row.sku) continue;
+      if (!row.sku || !row.zone || !row.row || !row.binloc) continue;
       const k = `${row.zone}-${row.row}-${row.binloc} (${row.sku})`;
       keyCounts.set(k, (keyCounts.get(k) || 0) + 1);
     }
@@ -45,17 +51,34 @@ export async function GET(req: NextRequest) {
 
     // Tambahkan status & sisi (dihitung, tidak disimpan)
     const enriched = cleanData
-      .map((row) => ({
-        ...row,
-        lokasi: `${row.zone}-${row.row}-${row.binloc}`,
-        status: row.sku ? ("Terisi" as const) : ("Kosong" as const),
-        sisi: Number(row.binloc) % 2 === 0 ? ("Genap" as const) : ("Ganjil" as const),
-      }))
+      .map((row) => {
+        const isPending = !row.zone || !row.row || !row.binloc;
+        return {
+          ...row,
+          lokasi: isPending
+            ? row.zone
+              ? `Zone ${row.zone} (Pending)`
+              : "Belum Ada Binloc"
+            : `${row.zone}-${row.row}-${row.binloc}`,
+          status: isPending
+            ? ("Belum Ada Binloc" as const)
+            : row.sku
+            ? ("Terisi" as const)
+            : ("Kosong" as const),
+          sisi: isPending
+            ? ("-" as const)
+            : Number(row.binloc) % 2 === 0
+            ? ("Genap" as const)
+            : ("Ganjil" as const),
+        };
+      })
       .sort(
         (a, b) =>
-          Number(a.zone) - Number(b.zone) ||
-          Number(a.row) - Number(b.row) ||
-          Number(a.binloc) - Number(b.binloc) ||
+          (a.status === "Belum Ada Binloc" ? 1 : 0) -
+            (b.status === "Belum Ada Binloc" ? 1 : 0) ||
+          Number(a.zone || 0) - Number(b.zone || 0) ||
+          Number(a.row || 0) - Number(b.row || 0) ||
+          Number(a.binloc || 0) - Number(b.binloc || 0) ||
           a.sku.localeCompare(b.sku)
       );
 

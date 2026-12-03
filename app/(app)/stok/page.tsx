@@ -40,8 +40,8 @@ interface StokItem {
   name: string;
   department: string;
   qtyPcs: string;
-  status: "Terisi" | "Kosong";
-  sisi: "Ganjil" | "Genap";
+  status: "Terisi" | "Kosong" | "Belum Ada Binloc";
+  sisi: "Ganjil" | "Genap" | "-";
 }
 
 const columnHelper = createColumnHelper<StokItem>();
@@ -103,6 +103,7 @@ export default function StokPage() {
           zone: qtyTarget.zone,
           row: qtyTarget.row,
           binloc: qtyTarget.binloc,
+          rowIndex: qtyTarget.rowIndex,
           sku: qtyTarget.sku,
           qtyPcs: newQty.trim(),
           expectedQty: qtyTarget.qtyPcs,
@@ -131,6 +132,7 @@ export default function StokPage() {
           zone: clearTarget.zone,
           row: clearTarget.row,
           binloc: clearTarget.binloc,
+          rowIndex: clearTarget.rowIndex,
           sku: clearTarget.sku,
           expectedSku: clearTarget.sku,
         }),
@@ -150,7 +152,7 @@ export default function StokPage() {
   // Opsi dropdown filter dinamis
   const zones = useMemo(
     () =>
-      Array.from(new Set(rows.map((r) => r.zone))).sort(
+      Array.from(new Set(rows.map((r) => r.zone).filter(Boolean))).sort(
         (a, b) => Number(a) - Number(b)
       ),
     [rows]
@@ -159,7 +161,7 @@ export default function StokPage() {
   const rowOptions = useMemo(() => {
     const filtered =
       zoneFilter === "ALL" ? rows : rows.filter((r) => r.zone === zoneFilter);
-    return Array.from(new Set(filtered.map((r) => r.row))).sort(
+    return Array.from(new Set(filtered.map((r) => r.row).filter(Boolean))).sort(
       (a, b) => Number(a) - Number(b)
     );
   }, [rows, zoneFilter]);
@@ -200,11 +202,13 @@ export default function StokPage() {
         header: "Bin Loc",
         cell: (info) => (
           <div className="flex items-center gap-1.5">
-            <span className="font-semibold">{info.getValue()}</span>
-            <StatusBadge
-              variant={info.row.original.sisi === "Ganjil" ? "ganjil" : "genap"}
-              label={info.row.original.sisi}
-            />
+            <span className="font-semibold">{info.getValue() || "—"}</span>
+            {info.row.original.sisi !== "-" && (
+              <StatusBadge
+                variant={info.row.original.sisi === "Ganjil" ? "ganjil" : "genap"}
+                label={info.row.original.sisi}
+              />
+            )}
           </div>
         ),
       }),
@@ -242,12 +246,21 @@ export default function StokPage() {
       }),
       columnHelper.accessor("status", {
         header: "Status",
-        cell: (info) => (
-          <StatusBadge
-            variant={info.getValue() === "Terisi" ? "terisi" : "kosong"}
-            label={info.getValue()}
-          />
-        ),
+        cell: (info) => {
+          const val = info.getValue();
+          return (
+            <StatusBadge
+              variant={
+                val === "Terisi"
+                  ? "terisi"
+                  : val === "Belum Ada Binloc"
+                  ? "tanpa-binloc"
+                  : "kosong"
+              }
+              label={val}
+            />
+          );
+        },
       }),
       columnHelper.display({
         id: "aksi",
@@ -255,26 +268,32 @@ export default function StokPage() {
         cell: (info) => {
           const item = info.row.original;
           const isFilled = item.status === "Terisi";
+          const isPending = item.status === "Belum Ada Binloc";
+          const placeHref = isPending
+            ? `/input?rowIndex=${item.rowIndex}&zone=${encodeURIComponent(item.zone)}&barcode=${encodeURIComponent(item.barcode)}&sku=${encodeURIComponent(item.sku)}&name=${encodeURIComponent(item.name)}&department=${encodeURIComponent(item.department)}&qty=${encodeURIComponent(item.qtyPcs)}`
+            : `/input?zone=${encodeURIComponent(item.zone)}&row=${encodeURIComponent(item.row)}&binloc=${encodeURIComponent(item.binloc)}`;
           return (
             <div className="flex items-center gap-1.5">
               <Link
-                href={`/input?zone=${encodeURIComponent(item.zone)}&row=${encodeURIComponent(item.row)}&binloc=${encodeURIComponent(item.binloc)}`}
+                href={placeHref}
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border border-brand-700 text-brand-700 hover:bg-brand-50"
-                title={isFilled ? "Ganti isi binloc" : "Isi binloc"}
+                title={isPending ? "Tempatkan ke binloc" : isFilled ? "Ganti isi binloc" : "Isi binloc"}
               >
                 <PackagePlus className="h-3.5 w-3.5" />
-                {isFilled ? "Ganti" : "Isi"}
+                {isPending ? "Tempatkan" : isFilled ? "Ganti" : "Isi"}
               </Link>
-              {isFilled && (
+              {(isFilled || isPending) && (
                 <>
-                  <Link
-                    href={`/pindah?asal=${encodeURIComponent(item.lokasi)}&sku=${encodeURIComponent(item.sku)}`}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border border-line text-ink hover:bg-brand-50"
-                    title="Pindah ke binloc lain"
-                  >
-                    <ArrowRightLeft className="h-3.5 w-3.5" />
-                    Pindah
-                  </Link>
+                  {isFilled && (
+                    <Link
+                      href={`/pindah?asal=${encodeURIComponent(item.lokasi)}&sku=${encodeURIComponent(item.sku)}`}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border border-line text-ink hover:bg-brand-50"
+                      title="Pindah ke binloc lain"
+                    >
+                      <ArrowRightLeft className="h-3.5 w-3.5" />
+                      Pindah
+                    </Link>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -421,6 +440,7 @@ export default function StokPage() {
             <option value="ALL">Semua Status</option>
             <option value="Terisi">Terisi</option>
             <option value="Kosong">Kosong</option>
+            <option value="Belum Ada Binloc">Belum Ada Binloc</option>
           </select>
         </div>
 
@@ -475,30 +495,48 @@ export default function StokPage() {
               {table.getRowModel().rows.map((row) => {
                 const item = row.original;
                 const isFilled = item.status === "Terisi";
+                const isPending = item.status === "Belum Ada Binloc";
+                const placeHref = isPending
+                  ? `/input?rowIndex=${item.rowIndex}&zone=${encodeURIComponent(item.zone)}&barcode=${encodeURIComponent(item.barcode)}&sku=${encodeURIComponent(item.sku)}&name=${encodeURIComponent(item.name)}&department=${encodeURIComponent(item.department)}&qty=${encodeURIComponent(item.qtyPcs)}`
+                  : `/input?zone=${encodeURIComponent(item.zone)}&row=${encodeURIComponent(item.row)}&binloc=${encodeURIComponent(item.binloc)}`;
                 return (
                   <div key={row.id} className="p-4 space-y-2.5 bg-white">
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="font-bold text-ink text-sm">
-                            Z{item.zone}-R{item.row}-{item.binloc}
+                            {isPending
+                              ? item.zone
+                                ? `Zone ${item.zone}`
+                                : "Belum Ada Lokasi"
+                              : `Z${item.zone}-R${item.row}-${item.binloc}`}
                           </span>
-                          <StatusBadge
-                            variant={item.sisi === "Ganjil" ? "ganjil" : "genap"}
-                            label={item.sisi}
-                          />
+                          {item.sisi !== "-" && (
+                            <StatusBadge
+                              variant={item.sisi === "Ganjil" ? "ganjil" : "genap"}
+                              label={item.sisi}
+                            />
+                          )}
                         </div>
                         <p className="text-xs text-ink-muted mt-0.5">
-                          Zone {item.zone} · Row {item.row} · Bin {item.binloc}
+                          {isPending
+                            ? "Row & Bin Loc belum diisi"
+                            : `Zone ${item.zone} · Row ${item.row} · Bin ${item.binloc}`}
                         </p>
                       </div>
                       <StatusBadge
-                        variant={isFilled ? "terisi" : "kosong"}
+                        variant={
+                          isFilled
+                            ? "terisi"
+                            : isPending
+                            ? "tanpa-binloc"
+                            : "kosong"
+                        }
                         label={item.status}
                       />
                     </div>
 
-                    {isFilled ? (
+                    {isFilled || isPending ? (
                       <div className="rounded-xl bg-brand-50/70 p-2.5 space-y-1 text-xs">
                         <p className="font-semibold text-ink line-clamp-2">{item.name || "—"}</p>
                         <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-ink-muted">
@@ -518,21 +556,23 @@ export default function StokPage() {
 
                     <div className="flex flex-wrap items-center gap-1.5 pt-1">
                       <Link
-                        href={`/input?zone=${encodeURIComponent(item.zone)}&row=${encodeURIComponent(item.row)}&binloc=${encodeURIComponent(item.binloc)}`}
+                        href={placeHref}
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-brand-700 text-brand-700 hover:bg-brand-50"
                       >
                         <PackagePlus className="h-3.5 w-3.5" />
-                        {isFilled ? "Ganti" : "Isi"}
+                        {isPending ? "Tempatkan" : isFilled ? "Ganti" : "Isi"}
                       </Link>
-                      {isFilled && (
+                      {(isFilled || isPending) && (
                         <>
-                          <Link
-                            href={`/pindah?asal=${encodeURIComponent(item.lokasi)}&sku=${encodeURIComponent(item.sku)}`}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-line text-ink hover:bg-brand-50"
-                          >
-                            <ArrowRightLeft className="h-3.5 w-3.5" />
-                            Pindah
-                          </Link>
+                          {isFilled && (
+                            <Link
+                              href={`/pindah?asal=${encodeURIComponent(item.lokasi)}&sku=${encodeURIComponent(item.sku)}`}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-line text-ink hover:bg-brand-50"
+                            >
+                              <ArrowRightLeft className="h-3.5 w-3.5" />
+                              Pindah
+                            </Link>
+                          )}
                           <button
                             type="button"
                             onClick={() => {

@@ -69,16 +69,21 @@ export default function LayoutGudangPage() {
 
   const zones = useMemo(
     () =>
-      Array.from(new Set(rows.map((r) => r.zone))).sort(
-        (a, b) => Number(a) - Number(b)
-      ),
+      Array.from(
+        new Set(
+          rows
+            .filter((r) => r.zone && r.row && r.binloc)
+            .map((r) => r.zone)
+        )
+      ).sort((a, b) => Number(a) - Number(b)),
     [rows]
   );
 
   // Kelompokkan per Zone -> Row -> { ganjil[], genap[] } dengan slot unik per Binloc
   const grouped = useMemo(() => {
+    const placed = rows.filter((r) => r.zone && r.row && r.binloc);
     const visible =
-      selectedZone === "ALL" ? rows : rows.filter((r) => r.zone === selectedZone);
+      selectedZone === "ALL" ? placed : placed.filter((r) => r.zone === selectedZone);
 
     // Kumpulkan semua item per lokasi fisik unik
     const slotMap = new Map<string, BinlocSlot>();

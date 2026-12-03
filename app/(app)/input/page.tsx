@@ -20,19 +20,26 @@ interface MasterItem {
 
 function InputBinlocContent() {
   const searchParams = useSearchParams();
+  const initialRowIndexParam = searchParams.get("rowIndex");
+  const initialSourceRowIndex = initialRowIndexParam ? Number(initialRowIndexParam) : undefined;
 
   // Lokasi (input bebas, prefill jika ada query param)
+  const [sourceRowIndex, setSourceRowIndex] = useState<number | undefined>(
+    initialSourceRowIndex && !Number.isNaN(initialSourceRowIndex)
+      ? initialSourceRowIndex
+      : undefined
+  );
   const [zone, setZone] = useState(searchParams.get("zone") || "");
   const [row, setRow] = useState(searchParams.get("row") || "");
   const [binloc, setBinloc] = useState(searchParams.get("binloc") || "");
 
   // Data barang
   const [scanQuery, setScanQuery] = useState(searchParams.get("sku") || "");
-  const [barcode, setBarcode] = useState("");
+  const [barcode, setBarcode] = useState(searchParams.get("barcode") || "");
   const [sku, setSku] = useState(searchParams.get("sku") || "");
-  const [name, setName] = useState("");
-  const [department, setDepartment] = useState("");
-  const [qtyPcs, setQtyPcs] = useState("1");
+  const [name, setName] = useState(searchParams.get("name") || "");
+  const [department, setDepartment] = useState(searchParams.get("department") || "");
+  const [qtyPcs, setQtyPcs] = useState(searchParams.get("qty") || "1");
 
   // MasterIN suggestions
   const [suggestions, setSuggestions] = useState<MasterItem[]>([]);
@@ -102,10 +109,11 @@ function InputBinlocContent() {
     [applyMasterItem]
   );
 
-  // Jika ada ?sku= di URL saat awal buka, langsung lookup
+  // Jika ada ?sku= di URL saat awal buka (tanpa ?name=), langsung lookup
   useEffect(() => {
     const initialSku = searchParams.get("sku");
-    if (initialSku) {
+    const initialName = searchParams.get("name");
+    if (initialSku && !initialName) {
       lookupMaster(initialSku);
     }
   }, [searchParams, lookupMaster]);
@@ -128,6 +136,7 @@ function InputBinlocContent() {
           mode,
           konfirmasi: mode !== "auto",
           expectedSku: mode === "replace" ? expectedExistingSku : undefined,
+          sourceRowIndex,
         }),
       });
 
@@ -147,6 +156,7 @@ function InputBinlocContent() {
       toast.success(json.message || "Berhasil disimpan");
       setConfirmOpen(false);
       setExpectedExistingSku(undefined);
+      setSourceRowIndex(undefined);
       // Reset barang untuk scan beruntun, fokus kembali ke scan input
       setScanQuery("");
       setBarcode("");
@@ -186,6 +196,12 @@ function InputBinlocContent() {
             1. Lokasi Binloc
           </h3>
 
+          {sourceRowIndex && (
+            <p className="text-xs text-brand-700 bg-brand-50 border border-line rounded-xl px-3 py-2">
+              Menempatkan item pending (baris #{sourceRowIndex}) — isi Zone, Row, dan Bin Loc tujuan lalu simpan.
+            </p>
+          )}
+
           <div className="grid grid-cols-3 gap-2 sm:gap-3">
             <div>
               <label className="block text-xs font-semibold text-ink-muted mb-1">
@@ -197,7 +213,7 @@ function InputBinlocContent() {
                 onChange={(e) => setZone(e.target.value)}
                 placeholder="cth: 1"
                 className="input-field"
-                required
+                required={Boolean(sourceRowIndex)}
               />
             </div>
             <div>
@@ -210,7 +226,7 @@ function InputBinlocContent() {
                 onChange={(e) => setRow(e.target.value)}
                 placeholder="cth: 1"
                 className="input-field"
-                required
+                required={Boolean(sourceRowIndex)}
               />
             </div>
             <div>
@@ -223,7 +239,7 @@ function InputBinlocContent() {
                 onChange={(e) => setBinloc(e.target.value)}
                 placeholder="cth: 101"
                 className="input-field"
-                required
+                required={Boolean(sourceRowIndex)}
               />
             </div>
           </div>

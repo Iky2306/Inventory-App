@@ -16,6 +16,7 @@ import {
   clearMonitoringRow,
   getGanjilGenap,
   readMonitoring,
+  writeFullMonitoringRow,
   writeMonitoringRow,
 } from "@/lib/lark/sheets";
 import { CACHE_KEYS, invalidateCache } from "@/lib/lark/cache";
@@ -89,19 +90,83 @@ export interface IsiBinlocInput {
   konfirmasi?: boolean;
   mode?: "auto" | "merge" | "replace";
   expectedSku?: string;
+  sourceRowIndex?: number;
   username?: string;
 }
 
 export async function isiBinloc(input: IsiBinlocInput) {
   const rows = await readFreshMonitoring();
+  const actor = input.username || "system";
+  const skuTrimmed = input.sku.trim();
+  const isPending = !input.row.trim() && !input.binloc.trim();
+
+  // Kasus khusus: Item Pending (belum ada Row & Bin Loc)
+  if (isPending) {
+    const pendingLocLabel = input.zone.trim()
+      ? `Zone ${input.zone.trim()} (Pending)`
+      : "Pending";
+
+    if (input.sourceRowIndex) {
+      await writeFullMonitoringRow(input.sourceRowIndex, {
+        zone: input.zone.trim(),
+        row: "",
+        binloc: "",
+        ganjilGenap: "",
+        barcode: input.barcode.trim(),
+        sku: skuTrimmed,
+        name: input.name.trim(),
+        department: input.department.trim(),
+        qtyPcs: input.qtyPcs.trim() || "0",
+      });
+    } else {
+      await appendMonitoringRow({
+        zone: input.zone.trim(),
+        row: "",
+        binloc: "",
+        ganjilGenap: "",
+        barcode: input.barcode.trim(),
+        sku: skuTrimmed,
+        name: input.name.trim(),
+        department: input.department.trim(),
+        qtyPcs: input.qtyPcs.trim() || "0",
+      });
+    }
+
+    await appendLog({
+      waktu: nowIsoJakarta(),
+      username: actor,
+      aksi: "PENDING",
+      lokasiAsal: pendingLocLabel,
+      lokasiTujuan: "",
+      skuLama: "",
+      skuBaru: skuTrimmed,
+      qtyLama: "",
+      qtyBaru: input.qtyPcs.trim() || "0",
+    });
+
+    return {
+      needsConfirmation: false,
+      action: "PENDING" as const,
+      lokasi: pendingLocLabel,
+      message: `SKU ${skuTrimmed} disimpan sebagai Pending (Belum Ada Binloc)`,
+    };
+  }
+
   const existingRows = findRowsByLokasi(rows, input.zone, input.row, input.binloc);
   const filledRows = existingRows.filter((r) => Boolean(r.sku));
   const emptyRow = existingRows.find((r) => !r.sku);
   const lokasi = formatLokasi(input.zone, input.row, input.binloc);
-  const actor = input.username || "system";
   const ganjilGenap = getGanjilGenap(input.binloc);
-  const skuTrimmed = input.sku.trim();
   const mode = input.mode || (input.konfirmasi ? "replace" : "auto");
+
+  // Helper untuk menghapus baris pending asal jika item dipindahkan dari baris pending ke lokasi baru
+  const cleanupSourcePending = async () => {
+    if (!input.sourceRowIndex) return;
+    const src = rows.find((r) => r.rowIndex === input.sourceRowIndex);
+    if (src && (!src.zone || !src.row || !src.binloc)) {
+      await clearMonitoringRow(input.sourceRowIndex, true);
+    }
+  };
 
   // Kasus 1: Lokasi belum terisi SKU apapun
   if (filledRows.length === 0) {
@@ -110,6 +175,20 @@ export async function isiBinloc(input: IsiBinlocInput) {
         throw new ConflictError("Data sudah berubah, muat ulang");
       }
       await writeMonitoringRow(emptyRow.rowIndex, {
+        ganjilGenap,
+        barcode: input.barcode.trim(),
+        sku: skuTrimmed,
+        name: input.name.trim(),
+        department: input.department.trim(),
+        qtyPcs: input.qtyPcs.trim() || "0",
+      });
+      await cleanupSourcePending();
+    } else if (input.sourceRowIndex) {
+      // Update baris pending secara langsung (in-place)
+      await writeFullMonitoringRow(input.sourceRowIndex, {
+        zone: input.zone.trim(),
+        row: input.row.trim(),
+        binloc: input.binloc.trim(),
         ganjilGenap,
         barcode: input.barcode.trim(),
         sku: skuTrimmed,
@@ -236,6 +315,19 @@ export async function isiBinloc(input: IsiBinlocInput) {
         department: input.department.trim(),
         qtyPcs: input.qtyPcs.trim() || "0",
       });
+      await cleanupSourcePending();
+    } else if (input.sourceRowIndex) {
+      await writeFullMonitoringRow(input.sourceRowIndex, {
+        zone: input.zone.trim(),
+        row: input.row.trim(),
+        binloc: input.binloc.trim(),
+        ganjilGenap,
+        barcode: input.barcode.trim(),
+        sku: skuTrimmed,
+        name: input.name.trim(),
+        department: input.department.trim(),
+        qtyPcs: input.qtyPcs.trim() || "0",
+      });
     } else {
       await appendMonitoringRow({
         zone: input.zone.trim(),
@@ -289,6 +381,7 @@ export async function isiBinloc(input: IsiBinlocInput) {
   for (const extraRow of filledRows.slice(1)) {
     await clearMonitoringRow(extraRow.rowIndex);
   }
+  await cleanupSourcePending();
 
   await appendLog({
     waktu: nowIsoJakarta(),
@@ -469,20 +562,22 @@ export async function ubahQty(input: {
   zone: string;
   row: string;
   binloc: string;
+  rowIndex?: number;
   sku?: string;
   qtyPcs: string;
   expectedQty?: string;
   username?: string;
 }) {
   const rows = await readFreshMonitoring();
-  const existing = findTargetFilledRow(
-    rows,
-    input.zone,
-    input.row,
-    input.binloc,
-    input.sku
-  );
-  const lokasi = formatLokasi(input.zone, input.row, input.binloc);
+  const existing = input.rowIndex
+    ? rows.find((r) => r.rowIndex === input.rowIndex)
+    : findTargetFilledRow(rows, input.zone, input.row, input.binloc, input.sku);
+  const lokasi =
+    existing && (!existing.zone || !existing.row || !existing.binloc)
+      ? existing.zone
+        ? `Zone ${existing.zone} (Pending)`
+        : "Pending"
+      : formatLokasi(input.zone, input.row, input.binloc);
 
   if (!existing || !existing.sku) {
     throw new BadRequestError(`Binloc ${lokasi} kosong atau tidak ditemukan`);
@@ -493,7 +588,7 @@ export async function ubahQty(input: {
   }
 
   await writeMonitoringRow(existing.rowIndex, {
-    ganjilGenap: getGanjilGenap(existing.binloc),
+    ganjilGenap: existing.binloc ? getGanjilGenap(existing.binloc) : "",
     barcode: existing.barcode,
     sku: existing.sku,
     name: existing.name,
@@ -528,19 +623,23 @@ export async function kosongkanBinloc(input: {
   zone: string;
   row: string;
   binloc: string;
+  rowIndex?: number;
   sku?: string;
   expectedSku?: string;
   username?: string;
 }) {
   const rows = await readFreshMonitoring();
-  const existing = findTargetFilledRow(
-    rows,
-    input.zone,
-    input.row,
-    input.binloc,
-    input.sku
+  const existing = input.rowIndex
+    ? rows.find((r) => r.rowIndex === input.rowIndex)
+    : findTargetFilledRow(rows, input.zone, input.row, input.binloc, input.sku);
+  const isPendingRow = Boolean(
+    existing && (!existing.zone || !existing.row || !existing.binloc)
   );
-  const lokasi = formatLokasi(input.zone, input.row, input.binloc);
+  const lokasi = isPendingRow
+    ? existing?.zone
+      ? `Zone ${existing.zone} (Pending)`
+      : "Pending"
+    : formatLokasi(input.zone, input.row, input.binloc);
 
   if (!existing || !existing.sku) {
     throw new BadRequestError(`Binloc ${lokasi} sudah kosong`);
@@ -550,7 +649,7 @@ export async function kosongkanBinloc(input: {
     throw new ConflictError("Data binloc sudah berubah, muat ulang");
   }
 
-  await clearMonitoringRow(existing.rowIndex);
+  await clearMonitoringRow(existing.rowIndex, isPendingRow);
 
   await appendLog({
     waktu: nowIsoJakarta(),
